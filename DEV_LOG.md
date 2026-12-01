@@ -31,3 +31,12 @@
 - UI에서 작성한 치환 규칙(Find & Replace)을 로컬 `.json` 프리셋으로 저장하고 불러오는 기능 추가
 - 빈 프레임(Empty frames) 탐지 기능 추가
 - 지정된 규칙에 따른 태그별 색상(Tag Color) 자동 지정
+
+## 2026-12-01 — UI/UX 개발 소스 (운영 배포 아님)
+
+사용자 승인 기준 19bb676, 구현 소스 3c7be75. 원본 dirty 폴더를 유지하고
+codex/tagmaster-ui-refresh-20261201에서 작업했다. 공통 테마·작업 공간·리포트·사전/사용자 오타 규칙·
+분할 표현·소개/설정을 개선했다. [결정/호환성/검증](docs/UI_REFRESH_IMPLEMENTATION.md),
+[실제 Qt 화면](docs/ui-reviews/southpaw-refresh/README.md), [현재 상태](docs/PROJECT_STATUS.md)를 참조한다.
+신규13/GUI23/엔진52 및 관련 회귀, 임시 복사본 실제 Aseprite 저장/백업/분할 검증 통과.
+물리 Windows 독립 실사용·새 EXE·런처 업데이트는 미검증. 제품 버전0.4.0·이름·아이콘·운영 배포 유지.

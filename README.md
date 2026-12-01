@@ -8,6 +8,12 @@
 
 # Aseprite Tag Master
 
+개발 상태: [PROJECT_STATUS](docs/PROJECT_STATUS.md). 2026-12-01 UI/UX 개선은
+`codex/tagmaster-ui-refresh-20261201`의 개발 소스이며 기존 운영0.4.0 EXE와 다릅니다.
+[실제 Qt 화면 갤러리](docs/ui-reviews/southpaw-refresh/README.md) ·
+[구현·사용자 데이터 호환성·검증](docs/UI_REFRESH_IMPLEMENTATION.md).
+신규 오타 규칙은 기존 settings.json의 typo_corrections 키에 저장됩니다.
+
 Aseprite(`.ase`, `.aseprite`) 파일의 애니메이션 태그(Tags) 이름과 속성을 자동으로 검수하고 일괄 수정해주는 Windows 데스크톱 애플리케이션입니다.
 
 ## 주요 기능 (Features)
@@ -23,7 +29,7 @@ Aseprite(`.ase`, `.aseprite`) 파일의 애니메이션 태그(Tags) 이름과 �
 5. **안전한 검수 리포트**:
    - 파일 수정 전, 어떤 태그가 어떻게 바뀌고 어떤 규칙이 위반되었는지 표 형태로 미리보기 제공
    - 적용을 원치 않는 태그는 개별적으로 체크 해제 가능
-6. **Aseprite 원본 보호**: 파일을 직접 뜯어고치지 않고 Aseprite 자체 Lua 엔진을 백그라운드로 호출하여 저장하므로 파일 손상 위험이 없습니다.
+6. **Aseprite 원본 보호**: Aseprite Lua API로 저장하며, 백업 및 저장 후 검증으로 실패를 감지합니다. 모든 손상 가능성을 없앤다는 보장은 아닙니다.
 
 ## 설치 및 실행 방법 (How to Run)
 
