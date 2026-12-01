@@ -1,14 +1,19 @@
 """Southpaw visual roles for Qt widgets; no product icon or identity changes."""
 import os
+import sys
+from pathlib import Path
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QColor, QFont, QFontDatabase, QPalette, QIcon, QPixmap, QImage
+from PyQt6.QtGui import QColor, QFont, QFontDatabase, QPalette, QIcon, QPixmap, QPainter
+from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import QApplication, QPushButton, QStyle
 
 STYLE = """
 QWidget { color: #F5F3FF; font-size: 13px; }
 QMainWindow, QDialog { background: #151822; }
 QLabel { background: transparent; }
-QLabel[role="title"] { font-size: 19px; font-weight: 600; }
+QLabel[role="title"] { font-size: 20px; font-weight: 650; }
+QLabel[role="section"] { font-size: 16px; font-weight: 600; }
+QLabel[role="metric"] { font-size: 17px; font-weight: 650; padding: 4px; }
 QLabel[role="muted"] { color: #B7B9CB; }
 QLabel[role="warning"] { color: #FFD29B; }
 QLabel[role="success"] { color: #8ED4B4; }
@@ -16,7 +21,8 @@ QPushButton, QToolButton { background: #202432; border: 1px solid #50566E;
     border-radius: 6px; padding: 7px 12px; min-height: 18px; }
 QPushButton:hover, QToolButton:hover { background: #302743; border-color: #9F87E4; }
 QPushButton:pressed { background: #393E51; }
-QPushButton[role="primary"] { background: #7146BD; color: white; border-color: #7146BD; }
+QPushButton[role="primary"] { background: #7146BD; color: white; border-color: #7146BD; font-weight: 600; }
+QPushButton:checked { background: #302743; border-color: #9F87E4; }
 QPushButton[role="primary"]:hover { background: #7B50C9; }
 QPushButton[role="primary"]:pressed { background: #6039A6; }
 QPushButton:disabled, QToolButton:disabled { color: #9296AC; background: #1B1E2B; border-color: #393E51; }
@@ -34,6 +40,9 @@ QTableCornerButton::section { background: #1B1E2B; border: none; }
 QGroupBox { border: 1px solid #393E51; border-radius: 6px; margin-top: 12px; padding: 10px; }
 QGroupBox::title { subcontrol-origin: margin; left: 12px; color: #B7B9CB; }
 QCheckBox, QRadioButton { spacing: 7px; padding: 3px; }
+QRadioButton { background: #202432; border: 1px solid #50566E; border-radius: 6px; padding: 6px 9px; }
+QRadioButton:checked { background: #302743; border-color: #9F87E4; }
+QRadioButton:disabled { color: #9296AC; border-color: #393E51; }
 QCheckBox::indicator, QTableView::indicator { width: 16px; height: 16px;
     border: 2px solid #9296AC; border-radius: 3px; background: #151822; }
 QCheckBox::indicator:checked, QTableView::indicator:checked { background: #7146BD; border-color: #C5B6FF; }
@@ -57,6 +66,38 @@ QMenu::item:selected { background: #302743; }
 QSplitter::handle { background: #393E51; }
 """
 
+ASSETS = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)) / "assets"
+
+
+def indicator_styles():
+    paths = {name: (ASSETS / "indicators" / (name + ".svg")).as_posix()
+             for name in ("checked", "partial", "blocked")}
+    return f"""
+    QCheckBox::indicator:checked, QTableView::indicator:checked {{ image: url("{paths['checked']}"); }}
+    QCheckBox::indicator:indeterminate, QTableView::indicator:indeterminate {{ image: url("{paths['partial']}"); }}
+    QCheckBox::indicator:disabled, QTableView::indicator:disabled {{ image: url("{paths['blocked']}"); }}
+    """
+
+
+def line_icon(name):
+    path = ASSETS / "icons" / (name + ".svg")
+    result = QIcon()
+    if not path.exists():
+        return result
+    svg = path.read_text(encoding="utf-8")
+    ratio = QApplication.instance().devicePixelRatio() if QApplication.instance() else 1
+    for mode, color in ((QIcon.Mode.Normal, "#B7B9CB"), (QIcon.Mode.Active, "#F5F3FF"),
+                        (QIcon.Mode.Disabled, "#9296AC")):
+        renderer = QSvgRenderer(svg.replace("currentColor", color).encode())
+        pixmap = QPixmap(round(20 * ratio), round(20 * ratio))
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        renderer.render(painter)
+        painter.end()
+        pixmap.setDevicePixelRatio(ratio)
+        result.addPixmap(pixmap, mode)
+    return result
+
 
 def apply_theme(app=None):
     app = app or QApplication.instance()
@@ -77,6 +118,8 @@ def apply_theme(app=None):
     palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text, QColor("#9296AC"))
     palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.WindowText, QColor("#9296AC"))
     app.setPalette(palette)
+    font_id = QFontDatabase.addApplicationFont(str(ASSETS / "fonts" / "PretendardVariable.ttf"))
+    bundled = QFontDatabase.applicationFontFamilies(font_id) if font_id >= 0 else []
     installed = set(QFontDatabase.families())
     if not installed:
         # Windows' offscreen Qt plugin does not enumerate system fonts.
@@ -86,12 +129,13 @@ def apply_theme(app=None):
         installed.update(fallback)
     else:
         fallback = []
-    family = next((f for f in ("Pretendard Variable", "Segoe UI Variable", "Malgun Gothic", "Segoe UI")
+    family = bundled[0] if bundled else next((f for f in ("Pretendard Variable", "Segoe UI Variable", "Malgun Gothic", "Segoe UI")
                    if f in installed), fallback[0] if fallback else app.font().family())
     font = QFont(family)
     font.setPixelSize(13)
     app.setFont(font)
-    app.setStyleSheet(STYLE)
+    app.setStyleSheet(STYLE + indicator_styles())
+    app.setProperty("southpaw_font_family", family)
     app.setProperty("southpaw_theme", True)
 
 
@@ -100,18 +144,13 @@ def button(text, callback, parent=None, *, primary=False, icon=None):
     if primary:
         widget.setProperty("role", "primary")
     if icon:
-        source = widget.style().standardIcon(icon)
-        monochrome = QIcon()
-        for mode, color in ((QIcon.Mode.Normal, "#B7B9CB"), (QIcon.Mode.Disabled, "#9296AC")):
-            image = source.pixmap(16, 16).toImage().convertToFormat(QImage.Format.Format_ARGB32)
-            for x in range(image.width()):
-                for y in range(image.height()):
-                    pixel = image.pixelColor(x, y)
-                    tone = QColor(color)
-                    tone.setAlpha(round(pixel.alpha() * (255 - min(pixel.red(), pixel.green(), pixel.blue())) / 255))
-                    image.setPixelColor(x, y, tone)
-            monochrome.addPixmap(QPixmap.fromImage(image), mode)
-        widget.setIcon(monochrome)
+        names = {QStyle.StandardPixmap.SP_DialogHelpButton: "circle-question-mark",
+                 QStyle.StandardPixmap.SP_FileDialogDetailedView: "settings-2",
+                 QStyle.StandardPixmap.SP_FileIcon: "file-plus",
+                 QStyle.StandardPixmap.SP_DirIcon: "folder-plus",
+                 QStyle.StandardPixmap.SP_DirOpenIcon: "folder-plus",
+                 QStyle.StandardPixmap.SP_TrashIcon: "trash"}
+        widget.setIcon(line_icon(icon if isinstance(icon, str) else names.get(icon, "circle-question-mark")))
     widget.clicked.connect(callback)
     return widget
 

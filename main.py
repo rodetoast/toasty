@@ -633,6 +633,7 @@ def build_report_entries(analysis_data, custom_dict, replace_pairs=None):
                 'issues': issues,
                 'checked': FUZZY_SUGGESTION_ISSUE not in issues,
                 'suggestions': details['suggestions'],
+                'repeat_before': tag.get('repeats'),
             })
 
         duplicate_names = {
@@ -805,10 +806,21 @@ class ReportDialog(QDialog):
         layout = QVBoxLayout(self)
 
         summary = build_report_summary(self.analysis_data, self.entries, self.analysis_failures)
+        from ui_theme import button
+        from ui_workspace import label
+        layout.addWidget(label("태그 검수 결과", "title"))
+        self.metric_label = label("", "metric")
+        layout.addWidget(self.metric_label)
+        self.metric_detail = label("", "muted")
+        layout.addWidget(self.metric_detail)
+        self.detail_toggle = button("세부 통계", self.toggle_statistics, icon="chevron-right")
+        layout.addWidget(self.detail_toggle)
         self.summary_label = QLabel(format_report_summary_text(summary))
         self.summary_label.setWordWrap(True)
         self.summary_label.setStyleSheet("font-weight: 600; padding: 6px;")
         layout.addWidget(self.summary_label)
+        self.summary_label.hide()
+        self.update_summary()
         
         filter_group = QGroupBox("이슈별 일괄 선택 / 해제")
         self.filter_layout = QGridLayout()
@@ -827,10 +839,12 @@ class ReportDialog(QDialog):
         
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
+        self.table.setColumnWidth(1, 170)
         header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
-        header.setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(4, QHeaderView.ResizeMode.Interactive)
+        self.table.setColumnWidth(4, 200)
         
         # 행 높이를 넉넉하게 설정하여 텍스트가 잘리지 않게 함
         self.table.verticalHeader().setDefaultSectionSize(35)
@@ -840,6 +854,16 @@ class ReportDialog(QDialog):
         self.populate_table()
         self.table.resizeRowsToContents() # 내용에 맞춰 다시 한번 행 높이 조절
         self.create_filter_checkboxes()
+        self.table.currentCellChanged.connect(self.sync_suggestion_actions)
+        suggestion_actions = QHBoxLayout()
+        self.register_word_button = button("정상 단어 등록", lambda: self.handle_suggestion(self.table.currentRow(), True), icon="book-open")
+        self.ignore_word_button = button("이번 제안 무시", lambda: self.handle_suggestion(self.table.currentRow(), False))
+        suggestion_actions.addWidget(self.register_word_button)
+        suggestion_actions.addWidget(self.ignore_word_button)
+        suggestion_actions.addStretch()
+        layout.addLayout(suggestion_actions)
+        layout.addWidget(label("스펠링 제안 행 선택 → 단어 등록 또는 이번 검수만 무시 · 등록 후 재검수/선택 초기화", "muted"))
+        self.sync_suggestion_actions()
 
         btn_layout = QHBoxLayout()
         self.btn_apply = QPushButton("선택 항목 저장")
@@ -895,11 +919,15 @@ class ReportDialog(QDialog):
             self.table.item(row_idx, 1).setToolTip(entry['file_path'])
             self.table.setItem(row_idx, 2, QTableWidgetItem(entry['old_name']))
 
-            new_item = QTableWidgetItem(entry['new_name'])
+            repeat_text = ""
+            if entry['set_repeat']:
+                before = entry.get('repeat_before')
+                repeat_text = f"\nRepeat: {before if before is not None else '미확인'} → 1"
+            new_item = QTableWidgetItem(entry['new_name'] + repeat_text)
             new_item.setForeground(QColor("#C5B6FF"))
             self.table.setItem(row_idx, 3, new_item)
 
-            issue_item = QTableWidgetItem(issue_text)
+            issue_item = QTableWidgetItem(issue_text + ("\n결과 태그명 중복 · 적용 불가" if is_collision else ""))
             issue_item.setForeground(QColor("#F29A9A" if is_collision else "#FFD29B" if FUZZY_SUGGESTION_ISSUE in entry['issues'] else "#B7B9CB"))
             self.table.setItem(row_idx, 4, issue_item)
             for col in (2, 3, 4):
@@ -917,11 +945,33 @@ class ReportDialog(QDialog):
         
         self.issue_filter_boxes = {}
         for index, issue_type in enumerate(sorted(list(self.issue_types_found)), 1):
-            chk = QCheckBox(issue_type)
+            short_names = {NAMING_ISSUE: "이름 규칙", EXPLICIT_TYPO_ISSUE: "오타 교정",
+                           LOOP_REPEAT_ISSUE: "Repeat", FUZZY_SUGGESTION_ISSUE: "스펠링 제안",
+                           COLLISION_ISSUE: "충돌 · 차단", REPLACE_ISSUE: "단어 치환"}
+            chk = QCheckBox(short_names.get(issue_type, issue_type))
+            chk.setToolTip(issue_type)
             chk.setChecked(issue_type != FUZZY_SUGGESTION_ISSUE)
             chk.stateChanged.connect(lambda state, itype=issue_type: self.toggle_by_issue(itype, state))
-            self.filter_layout.addWidget(chk, index // 2, index % 2)
+            self.filter_layout.addWidget(chk, index // 3, index % 3)
             self.issue_filter_boxes[issue_type] = chk
+
+    def update_summary(self):
+        summary = build_report_summary(self.analysis_data, self.entries, self.analysis_failures)
+        self.metric_label.setText(f"수정 후보 {summary['entry_count']}  ·  확인 필요 {summary['issue_counts'].get(FUZZY_SUGGESTION_ISSUE, 0)}  ·  충돌 차단 {summary['collision_count']}")
+        self.metric_detail.setText(f"분석 파일 {summary['file_count']}개 · 태그 {summary['tag_count']}개 · 분석 실패 {summary['analysis_failure_count']}개")
+        self.summary_label.setText(format_report_summary_text(summary))
+
+    def toggle_statistics(self):
+        from ui_theme import line_icon
+        self.summary_label.setVisible(not self.summary_label.isVisible())
+        self.detail_toggle.setIcon(line_icon('chevron-down' if self.summary_label.isVisible() else 'chevron-right'))
+
+    def sync_suggestion_actions(self, *args):
+        row = self.table.currentRow()
+        available = 0 <= row < len(self.entries) and bool(self.entries[row].get('suggestions'))
+        if hasattr(self, 'register_word_button'):
+            self.register_word_button.setEnabled(available)
+            self.ignore_word_button.setEnabled(available)
             
     def sync_selection(self, *args):
         enabled = [item for item in self.checkboxes if not item['is_collision']]
@@ -946,6 +996,8 @@ class ReportDialog(QDialog):
             return
         menu = QMenu(self)
         menu.addAction("선택 텍스트 복사", self.copy_selection)
+        menu.addAction("기존 태그 이름 복사", lambda: QApplication.clipboard().setText(self.entries[row]['old_name']))
+        menu.addAction("변경 태그 이름 복사", lambda: QApplication.clipboard().setText(self.entries[row]['new_name']))
         menu.addAction("원본 폴더 열기", lambda: QDesktopServices.openUrl(
             QUrl.fromLocalFile(os.path.dirname(self.entries[row]['file_path']))))
         if self.entries[row].get('suggestions'):
@@ -998,10 +1050,10 @@ class ReportDialog(QDialog):
         self.create_filter_checkboxes()
         for item in self.checkboxes:
             item['checkbox'].toggled.connect(self.sync_selection)
-        self.summary_label.setText(format_report_summary_text(build_report_summary(
-            self.analysis_data, self.entries, self.analysis_failures)))
+        self.update_summary()
         self.table.resizeRowsToContents()
         self.sync_selection()
+        self.sync_suggestion_actions()
 
     def toggle_all(self, state):
         is_checked = state != Qt.CheckState.Unchecked.value
@@ -1103,8 +1155,12 @@ class MainWindow(QMainWindow):
         build_workspace(self)
 
     def update_host_status(self):
-        exists = os.path.isfile(self.aseprite_path)
-        self.host_status.setText("Aseprite 경로 확인 · 실행 미확인" if exists else "Aseprite 경로 미설정 · 설정에서 지정")
+        from host_status import status_for_path
+        self._host_state = status_for_path(self.aseprite_path, getattr(self, '_host_state', None))
+        self.host_status.setText(self._host_state.text)
+        self.host_status.setProperty('role', self._host_state.role)
+        self.host_status.style().unpolish(self.host_status)
+        self.host_status.style().polish(self.host_status)
         self.host_status.setToolTip(self.aseprite_path)
 
     def open_settings(self):
@@ -1137,23 +1193,36 @@ class MainWindow(QMainWindow):
         self.btn_analyze.setText(f"태그 검수 시작 · 전체 {total}개")
         self.btn_analyze.setEnabled(total > 0)
         self.btn_split.setEnabled(selected > 0)
+        self.btn_split.setText(f"파일 용량 검사 및 분할 · 선택 {selected}개")
         self.empty_hint.setVisible(total == 0)
 
     def toggle_replace(self):
+        from ui_theme import line_icon
         self.content_scroll.setVisible(not self.content_scroll.isVisible())
+        self.replace_toggle.setIcon(line_icon("chevron-down" if self.content_scroll.isVisible() else "chevron-right"))
 
     def toggle_log(self):
+        from ui_theme import line_icon
         self.log_box.setVisible(not self.log_box.isVisible())
+        self.log_toggle.setIcon(line_icon("chevron-down" if self.log_box.isVisible() else "chevron-right"))
 
     def update_recent_status(self):
         lines = self.log_box.toPlainText().strip().splitlines()
         if lines:
-            self.recent_status.setText(lines[-1])
+            current = getattr(self, '_operation_status', None)
+            self.recent_status.setText(current[0] if current else lines[-1])
             self.recent_status.setToolTip(lines[-1])
-            role = "warning" if any(w in lines[-1] for w in ("실패", "중단", "오류")) else "success" if "완료" in lines[-1] else "muted"
+            role = current[1] if current else "warning" if any(w in lines[-1] for w in ("실패", "중단", "오류")) else "success" if "완료" in lines[-1] else "muted"
             self.recent_status.setProperty("role", role)
             self.recent_status.style().unpolish(self.recent_status)
             self.recent_status.style().polish(self.recent_status)
+
+    def set_work_status(self, text, role="muted"):
+        self._operation_status = (text, role)
+        self.recent_status.setText(text)
+        self.recent_status.setProperty("role", role)
+        self.recent_status.style().unpolish(self.recent_status)
+        self.recent_status.style().polish(self.recent_status)
 
     def update_replace_preview(self, *args):
         if not hasattr(self, "replace_example"):
@@ -1164,6 +1233,7 @@ class MainWindow(QMainWindow):
         for source, target in pairs:
             text = text.replace(source, target)
         result = format_tag_name_details(text, self.custom_dict)["name"]
+        self.replace_result.setText(result)
         seen = set()
         notices = []
         for row in range(self.replace_table.rowCount()):
@@ -1201,6 +1271,7 @@ class MainWindow(QMainWindow):
             self.log_box.append("정상 단어 및 오타 규칙 저장 완료 · 다음 검수부터 반영")
 
     def add_files(self, files):
+        self._operation_status = None
         added = 0
         for f in files:
             f = os.path.abspath(f)
@@ -1282,6 +1353,7 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "에러", "Aseprite 실행 파일을 찾을 수 없습니다.")
             return
 
+        self.set_work_status(f"검수 진행 중 · 전체 {len(self.loaded_files)}개 파일")
         self.log_box.append("파일 분석 중... (Aseprite 백그라운드 실행)")
         self.setEnabled(False)
 
@@ -1293,10 +1365,13 @@ class MainWindow(QMainWindow):
 
     def record_analysis_failure(self, error_message):
         self.analysis_failures.append(error_message)
+        self.set_work_status(f"검수 진행 중 · 분석 실패 {len(self.analysis_failures)}개 · 상세 기록 확인", "warning")
         self.log_box.append(f"<font color='red'>{error_message}</font>")
 
     def show_report(self, analysis_data):
         self.setEnabled(True)
+        self.set_work_status(f"검수 완료 · 성공 {len(analysis_data)}개 / 실패 {len(self.analysis_failures)}개",
+                             "warning" if self.analysis_failures else "success")
         pairs = self.get_replace_pairs()
         entries = build_report_entries(analysis_data, self.custom_dict, pairs)
         if not entries:
@@ -1319,6 +1394,7 @@ class MainWindow(QMainWindow):
             self.log_box.append("작업이 취소되었습니다.")
 
     def apply_modifications(self, mods):
+        self.set_work_status(f"백업 및 저장 검증 중 · {len(mods)}개 파일")
         self.log_box.append("파일 수정 및 저장 중...")
         self.setEnabled(False)
         self.apply_thread = ApplyThread(mods, self.aseprite_path)
@@ -1329,6 +1405,10 @@ class MainWindow(QMainWindow):
 
     def on_apply_finished(self, summary):
         self.setEnabled(True)
+        failed = len(summary.get('failed_files', []))
+        success = len(summary.get('success_files', []))
+        self.set_work_status(f"{'일부 저장 실패' if failed and success else '저장 실패' if failed else '저장 완료'} · 성공 {success}개 / 실패 {failed}개",
+                             "warning" if failed else "success")
         message = format_apply_summary_message(summary)
         self.log_box.append(message.replace("\n", "<br>"))
         if summary.get('failed_files'):

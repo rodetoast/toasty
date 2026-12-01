@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+import time
 from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -17,7 +18,7 @@ from split_dialog import SplitDialog
 from ui_workspace import DictionaryDialog, SettingsDialog, IntroductionDialog
 
 
-def capture(output):
+def capture(output, probe_installed=False):
     app = QApplication.instance() or QApplication([])
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="atm_ui_capture_") as folder, patch.multiple(
@@ -42,12 +43,12 @@ def capture(output):
                           "C:/Examples/Effects/Character_Phase1.aseprite"])
         window.file_list.item(1).setSelected(True)
         save(window, "workspace", (720, 900))
-        window.content_scroll.show()
+        window.toggle_replace()
         window.replace_table.item(0, 0).setText("Dash")
         window.replace_table.item(0, 1).setText("Run")
         window.replace_example.setText("Dash_Start")
         save(window, "replacement", (720, 980))
-        window.content_scroll.hide()
+        window.toggle_replace()
         save(window, "workspace-narrow", (520, 660))
 
         analysis = {"C:/Examples/Character_Phase1.aseprite": [dict(name="idle", repeats=0),
@@ -56,6 +57,7 @@ def capture(output):
                     dict(name="Idle_(Loop)", repeats=0)],
                     "C:/Examples/Effects/Character_Phase1.aseprite": [dict(name="Run_(Loop)", repeats=1)]}
         report = m.ReportDialog(window, analysis, m.load_dictionary())
+        report.table.setCurrentCell(next(i for i, entry in enumerate(report.entries) if entry.get('suggestions')), 2)
         save(report, "report", (1180, 720))
         save(report, "report-narrow", (700, 660))
         report.close()
@@ -87,15 +89,35 @@ def capture(output):
         save(split, "split-boundary", (1180, 780))
         split.close()
         intro = IntroductionDialog(window)
-        save(intro, "introduction", (600, 460))
+        save(intro, "introduction", (640, 600))
         intro.reject()
         settings = SettingsDialog(window)
         save(settings, "settings", (620, 480))
         settings.reject()
+        if probe_installed:
+            host = Path(m.DEFAULT_ASEPRITE_PATH)
+            if not host.is_file():
+                raise RuntimeError('Requested host probe, but Aseprite is not installed at the default path')
+            settings = SettingsDialog(window)
+            settings.path.setText(str(host))
+            settings.check_host()
+            deadline = time.monotonic() + 12
+            while settings.worker.isRunning() and time.monotonic() < deadline:
+                QTest.qWait(10)
+            if settings.worker.isRunning():
+                settings.worker.wait(12000)
+            app.processEvents()
+            if settings.probe_state.state != 'success':
+                raise RuntimeError(settings.probe_state.text)
+            save(settings, 'settings-verified', (620, 480))
+            settings.save()
+            save(window, 'workspace-verified', (720, 900))
         window.close()
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, required=True)
-    capture(parser.parse_args().output)
+    parser.add_argument('--probe-installed-aseprite', action='store_true')
+    args = parser.parse_args()
+    capture(args.output, args.probe_installed_aseprite)

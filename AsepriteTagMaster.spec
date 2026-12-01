@@ -4,12 +4,13 @@ from pathlib import Path
 import wordninja
 
 wordninja_words = Path(wordninja.__file__).with_name('wordninja') / 'wordninja_words.txt.gz'
+ui_assets = Path(SPECPATH) / 'assets'
 
 a = Analysis(
     ['main.py'],
     pathex=[],
     binaries=[],
-    datas=[(str(wordninja_words), 'wordninja')],
+    datas=[(str(wordninja_words), 'wordninja'), (str(ui_assets), 'assets')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},

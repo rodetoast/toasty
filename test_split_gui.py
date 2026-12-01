@@ -267,7 +267,7 @@ class GuiTests(unittest.TestCase):
         import main
         window = main.MainWindow()
         try:
-            self.assertEqual(window.btn_split.text(), "파일 용량 검사 및 분할")
+            self.assertEqual(window.btn_split.text(), "파일 용량 검사 및 분할 · 선택 0개")
             window.add_files([str(self.source)])
             window.file_list.item(0).setSelected(True)
             analysis = {str(self.source): [dict(name="attck", repeats=0)]}

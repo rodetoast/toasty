@@ -8,7 +8,7 @@ from PyQt6.QtGui import QDesktopServices, QColor, QPainter, QPen
 from PyQt6.QtWidgets import (QDialog, QHBoxLayout, QHeaderView, QLabel, QMessageBox,
                              QPushButton, QRadioButton, QTableWidget, QTableWidgetItem,
                              QTabWidget, QTextEdit, QVBoxLayout, QWidget, QStyledItemDelegate, QScrollArea)
-from ui_theme import apply_theme
+from ui_theme import apply_theme, button, line_icon
 
 import split_engine as engine
 
@@ -184,6 +184,9 @@ class SplitDialog(QDialog):
         layout.addLayout(modes)
         self.tag_table = QTableWidget(0, 6)
         self.tag_table.setObjectName("splitTagTable")
+        self.tag_table.verticalHeader().hide()
+        self.file_table.verticalHeader().hide()
+        self.tag_table.verticalHeader().setDefaultSectionSize(29)
         self.tag_table.setItemDelegate(BoundaryDelegate(self.tag_table))
         self.tag_table.setHorizontalHeaderLabels(["이 태그 뒤 분할", "순번", "태그 이름", "시작", "종료", "프레임 수"])
         self.tag_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
@@ -191,17 +194,37 @@ class SplitDialog(QDialog):
         for col in (0, 1, 3, 4, 5):
             self.tag_table.horizontalHeader().setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
         self.tag_table.itemChanged.connect(self.update_preview)
-        layout.addWidget(self.tag_table, 1)
+        layout.addWidget(self.tag_table, 2)
         self.frame_bar = FrameRangeBar(self)
         layout.addWidget(self.frame_bar)
         layout.addWidget(QLabel("프레임 비율 · 실제 용량은 저장 후 확인 · 원본 유지 / 별도 _split 폴더"))
         self.tabs = QTabWidget()
         self.preview_text = QTextEdit()
         self.preview_text.setReadOnly(True)
+        self.preview_text.setMaximumHeight(150)
         self.result_text = QTextEdit()
         self.result_text.setReadOnly(True)
-        self.tabs.addTab(self.preview_text, "분할 계획")
+        plan_widget = QWidget()
+        plan_layout = QVBoxLayout(plan_widget)
+        self.plan_status = QLabel("읽기 전용 검사 대기")
+        self.plan_status.setWordWrap(True)
+        plan_layout.addWidget(self.plan_status)
+        self.plan_table = QTableWidget(0, 4)
+        self.plan_table.setHorizontalHeaderLabels(["출력 파일", "태그 범위", "원본 프레임", "용량"])
+        self.plan_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.plan_table.verticalHeader().hide()
+        self.plan_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        for col in range(1, 4):
+            self.plan_table.horizontalHeader().setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
+        plan_layout.addWidget(self.plan_table)
+        self.detail_toggle = button("상세 태그 목록", self.toggle_plan_details, icon="chevron-right")
+        plan_layout.addWidget(self.detail_toggle)
+        plan_layout.addWidget(self.preview_text)
+        self.preview_text.hide()
+        self.tabs.addTab(plan_widget, "분할 계획")
         self.tabs.addTab(self.result_text, "실행 결과")
+        self.tabs.setMaximumHeight(300)
+        self.tabs.currentChanged.connect(self.resize_plan_region)
         layout.addWidget(self.tabs, 1)
         self.progress_label = QLabel("읽기 전용 검사 대기")
         outer.addWidget(self.progress_label)
@@ -228,6 +251,15 @@ class SplitDialog(QDialog):
     def start_inspection(self):
         jobs = [(i, path, None) for i, path in enumerate(self.files)]
         self._start_worker(SplitWorker(jobs, self.aseprite_path, inspect=True, parent=self))
+
+    def toggle_plan_details(self):
+        self.preview_text.setVisible(not self.preview_text.isVisible())
+        self.detail_toggle.setIcon(line_icon('chevron-down' if self.preview_text.isVisible() else 'chevron-right'))
+        self.resize_plan_region()
+
+    def resize_plan_region(self, *args):
+        self.tabs.setMaximumHeight(450 if self.preview_text.isVisible() and self.tabs.currentIndex() == 0 else
+                                  340 if self.tabs.currentIndex() == 1 else 300)
 
     def _start_worker(self, worker):
         if self.busy:
@@ -284,6 +316,9 @@ class SplitDialog(QDialog):
             self._tag_file_index = None
             self._populating = False
             self.preview_text.clear()
+            self.plan_table.setRowCount(0)
+            self.plan_status.setText("읽기 전용 검사 대기")
+            self.frame_bar.set_ranges([])
             self._enable_controls()
             return
         self._populating = True
@@ -315,6 +350,7 @@ class SplitDialog(QDialog):
         if self._populating:
             return
         self.frame_bar.set_ranges([])
+        self.plan_table.setRowCount(0)
         self._populating = True
         for row in range(self.tag_table.rowCount()):
             marked = self.tag_table.item(row, 0).checkState() == Qt.CheckState.Checked
@@ -327,6 +363,7 @@ class SplitDialog(QDialog):
             return
         if record.status != "ready":
             self.preview_text.setPlainText(format_result(record))
+            self.plan_status.setText(STATUS_LABELS.get(record.status, record.status) + (" · " + record.message if record.message else ""))
         else:
             try:
                 plan = engine.preview_plan(record.source, record.details["tags"], record.details["frame_count"],
@@ -335,6 +372,16 @@ class SplitDialog(QDialog):
                 lines = ["자동 분할: 초기 경계 계획 (최종 개수는 저장 후 결정)" if plan["provisional"]
                          else f"직접 분할: {len(plan['files'])}개 구간"]
                 self.frame_bar.set_ranges(plan['files'])
+                self.plan_status.setText(lines[0])
+                self.plan_table.setRowCount(len(plan['files']))
+                self.plan_table.setMaximumHeight(min(220, 40 + len(plan['files']) * 32))
+                for row, output in enumerate(plan['files']):
+                    a, b = output['tag_range']
+                    first, last = output['frame_range']
+                    for col, text in enumerate((output['name'], f"{a}~{b}", f"{first}~{last}", "저장 후 확인")):
+                        item = QTableWidgetItem(text)
+                        item.setToolTip(text + "\n" + ", ".join(output['tag_names']))
+                        self.plan_table.setItem(row, col, item)
                 for output in plan["files"]:
                     a, b = output["tag_range"]
                     first, last = output["frame_range"]
@@ -343,6 +390,7 @@ class SplitDialog(QDialog):
                 self.preview_text.setPlainText("\n".join(lines))
             except engine.SplitFailure as exc:
                 self.preview_text.setPlainText("분할 경계를 선택해 주세요." if exc.status == "invalid_boundary" else str(exc))
+                self.plan_status.setText(self.preview_text.toPlainText())
         self._enable_controls()
 
     def _enable_controls(self):
