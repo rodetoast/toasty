@@ -22,6 +22,8 @@
 
 이번 확인에서는 원격 Git과 공개 서명 카탈로그를 대조했습니다. 기능 시험과 패키징은 기존 보고서의 범위를 따릅니다.
 
+**UI/UX 후속 설계 참고 (2026-12-01)** 사용자가 PS2ASE의 공통 디자인과 UX 개선을 TagMaster에 적용할 첫 대상으로 선정했습니다. [담당 GPT 인계 및 화면별 적용 참고](design-references/southpaw-ui-refresh/README.md). 제품 구현·검증·배포 변경 없이 설계 참고 자료만 등록했습니다.
+
 ## 패키징과 다음 단계
 
 README의 main.py 실행, create_build_info.py 및 AsepriteTagMaster.spec 빌드 절차를 따릅니다. [공통 배포 절차](https://github.com/rodetoast/southpaw-development-hub/blob/main/docs/RELEASE_GUIDE.md)
