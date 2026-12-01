@@ -91,16 +91,18 @@ class GuiTests(unittest.TestCase):
         table = self.dialog.tag_table
 
         def colors(row):
+            table.scrollToItem(table.item(row, 0))
+            APP.processEvents()
             rect = table.visualItemRect(table.item(row, 0))
             image = table.viewport().grab(rect).toImage()
             return {image.pixelColor(x, y).name()
                     for x in range(image.width()) for y in range(image.height())}
 
-        self.assertIn("#c8c8c8", colors(0))
+        self.assertIn("#9296ac", colors(0))
         table.item(0, 0).setCheckState(Qt.CheckState.Checked)
         APP.processEvents()
-        self.assertIn("#43a047", colors(0))
-        self.assertIn("#626262", colors(3))
+        self.assertIn("#7146bd", colors(0))
+        self.assertIn("#393e51", colors(3))
         self.assertFalse(table.item(3, 0).flags() & Qt.ItemFlag.ItemIsEnabled)
 
     def test_reject_confirmation_does_not_split(self):
@@ -284,7 +286,7 @@ class GuiTests(unittest.TestCase):
             window.show()
             APP.processEvents()
             self.assertEqual(window.width(), min(720, available.width() - 40))
-            self.assertEqual(window.height(), min(980, available.height() - 60))
+            self.assertEqual(window.height(), min(900, available.height() - 60))
             self.assertTrue(window.path_label.wordWrap())
         finally:
             window.close()

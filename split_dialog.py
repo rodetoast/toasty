@@ -4,10 +4,11 @@ import json
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, QThread, QUrl, pyqtSignal
-from PyQt6.QtGui import QDesktopServices
+from PyQt6.QtGui import QDesktopServices, QColor, QPainter, QPen
 from PyQt6.QtWidgets import (QDialog, QHBoxLayout, QHeaderView, QLabel, QMessageBox,
                              QPushButton, QRadioButton, QTableWidget, QTableWidgetItem,
-                             QTabWidget, QTextEdit, QVBoxLayout)
+                             QTabWidget, QTextEdit, QVBoxLayout, QWidget, QStyledItemDelegate, QScrollArea)
+from ui_theme import apply_theme
 
 import split_engine as engine
 
@@ -85,33 +86,52 @@ class SplitWorker(QThread):
             self.result_ready.emit(index, result)
 
 
+class FrameRangeBar(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.ranges = []
+        self.setMinimumHeight(46)
+        self.setAccessibleName("분할 계획 프레임 구간")
+
+    def set_ranges(self, files):
+        self.ranges = [item['frame_range'] for item in files]
+        self.setToolTip("프레임 비율 · 실제 용량 비율 아님\n" + " / ".join(f"{a}~{b}" for a, b in self.ranges))
+        self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        total = sum(b - a + 1 for a, b in self.ranges)
+        if not total:
+            return
+        left = 0
+        for index, (a, b) in enumerate(self.ranges):
+            right = round(self.width() * sum(y - x + 1 for x, y in self.ranges[:index + 1]) / total)
+            painter.fillRect(left, 4, max(0, right - left - 2), 34, QColor("#7146BD" if index % 2 == 0 else "#435A83"))
+            painter.setPen(QColor("#F5F3FF"))
+            if right - left > 85:
+                painter.drawText(left, 4, right - left - 2, 34, Qt.AlignmentFlag.AlignCenter, f"_{index + 1} · {a}~{b}")
+            left = right
+
+
+class BoundaryDelegate(QStyledItemDelegate):
+    def paint(self, painter, option, index):
+        super().paint(painter, option, index)
+        if index.data(Qt.ItemDataRole.UserRole + 1):
+            painter.save()
+            painter.setPen(QPen(QColor("#9F87E4"), 2, Qt.PenStyle.DashLine))
+            painter.drawLine(option.rect.bottomLeft(), option.rect.bottomRight())
+            painter.restore()
+
+
 class SplitDialog(QDialog):
     log_signal = pyqtSignal(str)
 
     def __init__(self, parent, files, aseprite_path, *, auto_inspect=True):
         super().__init__(parent)
+        apply_theme()
         self.setWindowTitle("파일 용량 검사 및 분할")
         available = self.screen().availableGeometry()
         self.resize(min(1060, available.width() - 40), min(820, available.height() - 60))
-        self.setStyleSheet("""
-            QTabBar::tab { background: #383838; color: #dddddd; padding: 6px 12px; }
-            QTabBar::tab:selected { background: #505050; color: #ffffff; }
-            QRadioButton::indicator { width: 12px; height: 12px; border-radius: 7px;
-                border: 1px solid #aaaaaa; background: #202020; }
-            QRadioButton::indicator:checked { background: #4caf50; border: 1px solid #dddddd; }
-            QRadioButton::indicator:disabled { background: #444444; border-color: #666666; }
-            QTableWidget#splitTagTable::indicator {
-                width: 16px; height: 16px; border: 2px solid #c8c8c8;
-                border-radius: 2px; background: #252525;
-            }
-            QTableWidget#splitTagTable::indicator:checked {
-                background: #43a047; border-color: #ffffff;
-            }
-            QTableWidget#splitTagTable::indicator:unchecked:hover { border-color: #ffffff; }
-            QTableWidget#splitTagTable::indicator:disabled {
-                background: #353535; border-color: #626262;
-            }
-        """)
         self.files = list(dict.fromkeys(str(Path(f).resolve()) for f in files))
         self.aseprite_path = aseprite_path
         self.records = {}
@@ -121,7 +141,14 @@ class SplitDialog(QDialog):
         self._populating = False
         self._tag_file_index = None
         self._file_boundaries = {}
-        layout = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        self.content_scroll = QScrollArea()
+        self.content_scroll.setWidgetResizable(True)
+        content = QWidget()
+        self.content_scroll.setWidget(content)
+        outer.addWidget(self.content_scroll, 1)
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(0, 0, 0, 0)
         self.file_table = QTableWidget(len(self.files), 5)
         self.file_table.setHorizontalHeaderLabels(["파일명", "실제 용량 (bytes)", "상태", "태그 수", "프레임 수"])
         self.file_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
@@ -130,7 +157,7 @@ class SplitDialog(QDialog):
         self.file_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         for col in range(1, 5):
             self.file_table.horizontalHeader().setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
-        self.file_table.setMaximumHeight(170)
+        self.file_table.setMaximumHeight(min(170, 40 + len(self.files) * 34))
         for row, path in enumerate(self.files):
             for col, text in enumerate([Path(path).name, "검사 대기", "검사 대기", "-", "-"]):
                 item = QTableWidgetItem(text)
@@ -144,6 +171,8 @@ class SplitDialog(QDialog):
         modes = QHBoxLayout()
         self.auto_radio = QRadioButton("자동 분할")
         self.manual_radio = QRadioButton("직접 분할")
+        self.auto_radio.setText("자동 분할 · 대상 목록")
+        self.manual_radio.setText("직접 분할 · 현재 파일")
         self.auto_radio.setChecked(True)
         self.manual_radio.setToolTip("선택한 파일 하나를 직접 분할합니다.")
         self.auto_radio.setToolTip("목록의 파일들을 자동 분할합니다.")
@@ -155,6 +184,7 @@ class SplitDialog(QDialog):
         layout.addLayout(modes)
         self.tag_table = QTableWidget(0, 6)
         self.tag_table.setObjectName("splitTagTable")
+        self.tag_table.setItemDelegate(BoundaryDelegate(self.tag_table))
         self.tag_table.setHorizontalHeaderLabels(["이 태그 뒤 분할", "순번", "태그 이름", "시작", "종료", "프레임 수"])
         self.tag_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.tag_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
@@ -162,6 +192,9 @@ class SplitDialog(QDialog):
             self.tag_table.horizontalHeader().setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
         self.tag_table.itemChanged.connect(self.update_preview)
         layout.addWidget(self.tag_table, 1)
+        self.frame_bar = FrameRangeBar(self)
+        layout.addWidget(self.frame_bar)
+        layout.addWidget(QLabel("프레임 비율 · 실제 용량은 저장 후 확인 · 원본 유지 / 별도 _split 폴더"))
         self.tabs = QTabWidget()
         self.preview_text = QTextEdit()
         self.preview_text.setReadOnly(True)
@@ -171,9 +204,10 @@ class SplitDialog(QDialog):
         self.tabs.addTab(self.result_text, "실행 결과")
         layout.addWidget(self.tabs, 1)
         self.progress_label = QLabel("읽기 전용 검사 대기")
-        layout.addWidget(self.progress_label)
+        outer.addWidget(self.progress_label)
         buttons = QHBoxLayout()
         self.execute_button = QPushButton("분할 실행")
+        self.execute_button.setProperty("role", "primary")
         self.execute_button.clicked.connect(self.execute)
         self.folder_button = QPushButton("결과 폴더 열기")
         self.folder_button.clicked.connect(self.open_folder)
@@ -183,7 +217,7 @@ class SplitDialog(QDialog):
         buttons.addStretch()
         buttons.addWidget(self.execute_button)
         buttons.addWidget(self.close_button)
-        layout.addLayout(buttons)
+        outer.addLayout(buttons)
         self.folder_button.setEnabled(False)
         self.execute_button.setEnabled(False)
         if self.files:
@@ -280,6 +314,13 @@ class SplitDialog(QDialog):
     def update_preview(self, *args):
         if self._populating:
             return
+        self.frame_bar.set_ranges([])
+        self._populating = True
+        for row in range(self.tag_table.rowCount()):
+            marked = self.tag_table.item(row, 0).checkState() == Qt.CheckState.Checked
+            for col in range(self.tag_table.columnCount()):
+                self.tag_table.item(row, col).setData(Qt.ItemDataRole.UserRole + 1, marked and self.manual_radio.isChecked())
+        self._populating = False
         record = self.records.get(self.current_index())
         self.tag_table.setEnabled(not self.busy and self.manual_radio.isChecked())
         if record is None:
@@ -293,6 +334,7 @@ class SplitDialog(QDialog):
                                            boundaries=self.boundaries())
                 lines = ["자동 분할: 초기 경계 계획 (최종 개수는 저장 후 결정)" if plan["provisional"]
                          else f"직접 분할: {len(plan['files'])}개 구간"]
+                self.frame_bar.set_ranges(plan['files'])
                 for output in plan["files"]:
                     a, b = output["tag_range"]
                     first, last = output["frame_range"]

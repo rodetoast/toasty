@@ -6,6 +6,7 @@ import re
 import subprocess
 import tempfile
 import traceback
+from pathlib import Path
 from datetime import datetime
 import wordninja
 from thefuzz import process, fuzz
@@ -14,8 +15,10 @@ from PyQt6.QtWidgets import (QApplication, QMainWindow, QLabel, QVBoxLayout,
                              QListWidget, QHBoxLayout, QLineEdit, QDialog, QTableWidget,
                              QTableWidgetItem, QHeaderView, QGroupBox, QGridLayout,
                              QCheckBox, QScrollArea)
-from PyQt6.QtCore import Qt, QThread, pyqtSignal
-from PyQt6.QtGui import QColor
+from PyQt6.QtCore import Qt, QThread, QUrl, pyqtSignal, QTimer
+from PyQt6.QtGui import QColor, QDesktopServices, QShortcut, QKeySequence
+from PyQt6.QtWidgets import QGridLayout, QAbstractItemView, QInputDialog, QMenu
+from dictionary_rules import WordDictionary, validate_typo_rules
 from split_dialog import SplitDialog
 from split_engine import collect_input_files
 
@@ -135,10 +138,53 @@ def load_dictionary():
             with open(DICT_FILE_PATH, 'r', encoding='utf-8') as f:
                 data = json.load(f)
                 if isinstance(data, list):
-                    return normalize_words(DEFAULT_DICTIONARY + data)
+                    return dictionary_with_rules(normalize_words(DEFAULT_DICTIONARY + data))
         except Exception as e:
             write_error_log("Failed to load custom dictionary; using defaults.", e)
-    return normalize_words(DEFAULT_DICTIONARY)
+    return dictionary_with_rules(normalize_words(DEFAULT_DICTIONARY))
+
+
+def dictionary_with_rules(words):
+    raw = load_settings().get("typo_corrections", {})
+    try:
+        rules = validate_typo_rules(list(raw.items()), words, DEFAULT_TYPO_CORRECTIONS) if isinstance(raw, dict) else {}
+    except ValueError as exc:
+        write_error_log("Invalid user typo rules; rules ignored.", exc)
+        rules = {}
+    return WordDictionary(words, rules)
+
+
+def save_lexicon(words, rules):
+    words = normalize_words(DEFAULT_DICTIONARY + list(words))
+    rules = validate_typo_rules(list(rules.items()), words, DEFAULT_TYPO_CORRECTIONS)
+    settings = load_settings()
+    settings["typo_corrections"] = rules
+    paths = [DICT_FILE_PATH, SETTINGS_FILE_PATH]
+    originals = {p: Path(p).read_bytes() if os.path.exists(p) else None for p in paths}
+    staged = []
+    replaced = []
+    try:
+        for path, value in zip(paths, (words, settings)):
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=os.path.dirname(path),
+                                             delete=False, suffix=".tmp") as stream:
+                staged.append(stream.name)
+                json.dump(value, stream, indent=4, ensure_ascii=False)
+        for path, temp in zip(paths, staged):
+            os.replace(temp, path)
+            replaced.append(path)
+    except OSError:
+        for path in replaced:
+            original = originals[path]
+            if original is None:
+                os.unlink(path)
+            else:
+                with open(path, "wb") as stream:
+                    stream.write(original)
+        raise
+    finally:
+        for temp in staged:
+            if os.path.exists(temp):
+                os.unlink(temp)
 
 def save_dictionary(words_list):
     normalized_words = normalize_words(words_list)
@@ -220,20 +266,26 @@ def describe_subprocess_failure(cmd, result, file_path=None):
     return "\n".join(lines)
 
 def correct_spelling_detailed(word, custom_dict, threshold=85, margin=8):
-    if len(word) <= 2:
-        return word.capitalize(), CORRECTION_NONE
-        
     word_lower = word.lower()
     dict_lower = {w.lower(): w for w in custom_dict}
     
     if word_lower in dict_lower:
         return dict_lower[word_lower], CORRECTION_NONE
 
-    typo_target = DEFAULT_TYPO_CORRECTIONS.get(word_lower)
+    if word_lower in getattr(custom_dict, "ignored_words", set()):
+        return word.capitalize(), CORRECTION_NONE
+
+    user_rules = getattr(custom_dict, "typo_rules", {})
+    typo_target = user_rules.get(word_lower, DEFAULT_TYPO_CORRECTIONS.get(word_lower))
     if typo_target:
         typo_lower = typo_target.lower()
         if typo_lower in dict_lower:
             return dict_lower[typo_lower], CORRECTION_EXPLICIT_TYPO
+        if word_lower in user_rules:
+            return typo_target, CORRECTION_EXPLICIT_TYPO
+
+    if len(word) <= 2:
+        return word.capitalize(), CORRECTION_NONE
 
     choices = list(dict_lower.keys())
     matches = process.extract(word_lower, choices, scorer=fuzz.ratio, limit=2)
@@ -268,6 +320,7 @@ def format_tag_name(name, custom_dict):
 def format_tag_name_details(name, custom_dict):
     is_loop = False
     correction_types = set()
+    suggestions = []
     
     if "_(Loop)" in name:
         is_loop = True
@@ -296,6 +349,12 @@ def format_tag_name_details(name, custom_dict):
             if correction_type != CORRECTION_NONE:
                 correction_types.add(correction_type)
                 final_sub_words.append(corrected_sw)
+                if correction_type == CORRECTION_FUZZY_SUGGESTION:
+                    suggestions.append({'word': sw, 'replacement': corrected_sw})
+            elif sw.lower() in getattr(custom_dict, "ignored_words", set()):
+                final_sub_words.append(sw.capitalize())
+            elif sw.lower() in {w.lower() for w in custom_dict}:
+                final_sub_words.append(corrected_sw)
             elif sw.islower() and len(sw) >= 4:
                 # 2. 스펠링 교정이 안 되었고, 전부 소문자라면 wordninja로 쪼개기 시도
                 split_sw = wordninja.split(sw)
@@ -305,6 +364,8 @@ def format_tag_name_details(name, custom_dict):
                         corrected_w, correction_type_w = correct_spelling_detailed(w, custom_dict)
                         if correction_type_w != CORRECTION_NONE:
                             correction_types.add(correction_type_w)
+                            if correction_type_w == CORRECTION_FUZZY_SUGGESTION:
+                                suggestions.append({'word': w, 'replacement': corrected_w})
                         final_sub_words.append(corrected_w)
                 else:
                     final_sub_words.append(sw[0].upper() + sw[1:])
@@ -322,6 +383,7 @@ def format_tag_name_details(name, custom_dict):
         'name': final_name,
         'is_loop': is_loop,
         'correction_types': correction_types,
+        'suggestions': suggestions,
     }
 
 class AnalysisThread(QThread):
@@ -527,35 +589,7 @@ end
                 raise Exception(f"저장 후 검증 실패: Repeat=1이 반영되지 않았습니다: {new_name}")
         self.log_signal.emit(f"저장 후 검증 완료: {os.path.basename(file_path)}")
 
-class DictEditorDialog(QDialog):
-    def __init__(self, parent, current_dict):
-        super().__init__(parent)
-        self.setWindowTitle("단어 사전 편집기 (Dictionary Editor)")
-        self.resize(400, 500)
-        self.current_dict = current_dict
-        
-        layout = QVBoxLayout(self)
-        
-        layout.addWidget(QLabel("사전에 등록된 단어들 (스펠링 교정의 기준이 됩니다):"))
-        self.text_edit = QTextEdit()
-        self.text_edit.setPlainText("\n".join(self.current_dict))
-        layout.addWidget(self.text_edit)
-        
-        btn_layout = QHBoxLayout()
-        btn_save = QPushButton("저장 (Save)")
-        btn_cancel = QPushButton("취소 (Cancel)")
-        btn_layout.addWidget(btn_save)
-        btn_layout.addWidget(btn_cancel)
-        layout.addLayout(btn_layout)
-        
-        btn_save.clicked.connect(self.save_and_accept)
-        btn_cancel.clicked.connect(self.reject)
-        
-    def save_and_accept(self):
-        text = self.text_edit.toPlainText()
-        new_words = [word.strip() for word in text.split('\n') if word.strip()]
-        self.current_dict = list(dict.fromkeys(new_words))
-        self.accept()
+from ui_workspace import DictionaryDialog as DictEditorDialog
 
 def build_report_entries(analysis_data, custom_dict, replace_pairs=None):
     replace_pairs = replace_pairs or []
@@ -598,6 +632,7 @@ def build_report_entries(analysis_data, custom_dict, replace_pairs=None):
                 'set_repeat': set_repeat,
                 'issues': issues,
                 'checked': FUZZY_SUGGESTION_ISSUE not in issues,
+                'suggestions': details['suggestions'],
             })
 
         duplicate_names = {
@@ -754,8 +789,10 @@ def format_collision_message(collisions, max_items=10):
 class ReportDialog(QDialog):
     def __init__(self, parent, analysis_data, custom_dict, replace_pairs=None, entries=None, analysis_failures=None):
         super().__init__(parent)
+        from ui_theme import apply_theme, fit_window
+        apply_theme()
         self.setWindowTitle("검수 리포트 (Check Report) - 체크 해제 시 적용 안됨")
-        self.resize(1000, 700)
+        fit_window(self, 1180, 780)
         self.analysis_data = analysis_data
         self.custom_dict = custom_dict
         self.replace_pairs = replace_pairs or []
@@ -773,14 +810,20 @@ class ReportDialog(QDialog):
         self.summary_label.setStyleSheet("font-weight: 600; padding: 6px;")
         layout.addWidget(self.summary_label)
         
-        filter_group = QGroupBox("이슈별 일괄 선택/해제 (Batch Selection by Issue)")
-        self.filter_layout = QHBoxLayout()
+        filter_group = QGroupBox("이슈별 일괄 선택 / 해제")
+        self.filter_layout = QGridLayout()
         filter_group.setLayout(self.filter_layout)
         layout.addWidget(filter_group)
         
         self.table = QTableWidget()
         self.table.setColumnCount(5)
-        self.table.setHorizontalHeaderLabels(["적용(Apply)", "File Name", "Original Tag", "New Tag", "Issue"])
+        self.table.setHorizontalHeaderLabels(["적용", "파일", "기존 태그", "변경 태그", "이슈"])
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self.open_tag_menu)
+        self.copy_shortcut = QShortcut(QKeySequence.StandardKey.Copy, self.table)
+        self.copy_shortcut.activated.connect(self.copy_selection)
         
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
@@ -799,14 +842,21 @@ class ReportDialog(QDialog):
         self.create_filter_checkboxes()
 
         btn_layout = QHBoxLayout()
-        self.btn_apply = QPushButton("선택 항목 수정 및 저장 (Apply & Save Checked)")
-        self.btn_cancel = QPushButton("취소 (Cancel)")
+        self.btn_apply = QPushButton("선택 항목 저장")
+        self.btn_cancel = QPushButton("취소")
+        self.btn_apply.setProperty("role", "primary")
         btn_layout.addWidget(self.btn_apply)
         btn_layout.addWidget(self.btn_cancel)
         layout.addLayout(btn_layout)
 
         self.btn_cancel.clicked.connect(self.reject)
         self.btn_apply.clicked.connect(self.confirm_and_accept)
+        self.selection_label = QLabel()
+        self.selection_label.setWordWrap(True)
+        layout.insertWidget(layout.count() - 1, self.selection_label)
+        for item in self.checkboxes:
+            item['checkbox'].toggled.connect(self.sync_selection)
+        self.sync_selection()
 
     def populate_table(self):
         row_idx = 0
@@ -816,6 +866,7 @@ class ReportDialog(QDialog):
             chk_widget = QWidget()
             chk_layout = QHBoxLayout(chk_widget)
             chk_box = QCheckBox()
+            chk_box.setAccessibleName(f"{os.path.basename(entry['file_path'])}: {entry['old_name']} → {entry['new_name']} 적용")
             chk_box.setChecked(entry['checked'])
             is_collision = COLLISION_ISSUE in entry['issues']
             if is_collision:
@@ -841,38 +892,119 @@ class ReportDialog(QDialog):
             })
 
             self.table.setItem(row_idx, 1, QTableWidgetItem(os.path.basename(entry['file_path'])))
+            self.table.item(row_idx, 1).setToolTip(entry['file_path'])
             self.table.setItem(row_idx, 2, QTableWidgetItem(entry['old_name']))
 
             new_item = QTableWidgetItem(entry['new_name'])
-            new_item.setForeground(QColor("#66b2ff"))
+            new_item.setForeground(QColor("#C5B6FF"))
             self.table.setItem(row_idx, 3, new_item)
 
             issue_item = QTableWidgetItem(issue_text)
-            issue_item.setForeground(QColor("#ff6b6b"))
+            issue_item.setForeground(QColor("#F29A9A" if is_collision else "#FFD29B" if FUZZY_SUGGESTION_ISSUE in entry['issues'] else "#B7B9CB"))
             self.table.setItem(row_idx, 4, issue_item)
+            for col in (2, 3, 4):
+                self.table.item(row_idx, col).setToolTip(self.table.item(row_idx, col).text())
 
             row_idx += 1
 
     def create_filter_checkboxes(self):
-        self.chk_all = QCheckBox("전체 선택/해제 (Select All)")
+        self.chk_all = QCheckBox("전체")
         enabled_items = [item for item in self.checkboxes if not item.get('is_collision')]
         self.chk_all.setChecked(bool(enabled_items) and all(item['checkbox'].isChecked() for item in enabled_items))
         self.chk_all.setStyleSheet("font-weight: bold;")
         self.chk_all.stateChanged.connect(self.toggle_all)
-        self.filter_layout.addWidget(self.chk_all)
+        self.filter_layout.addWidget(self.chk_all, 0, 0)
         
         self.issue_filter_boxes = {}
-        for issue_type in sorted(list(self.issue_types_found)):
+        for index, issue_type in enumerate(sorted(list(self.issue_types_found)), 1):
             chk = QCheckBox(issue_type)
             chk.setChecked(issue_type != FUZZY_SUGGESTION_ISSUE)
             chk.stateChanged.connect(lambda state, itype=issue_type: self.toggle_by_issue(itype, state))
-            self.filter_layout.addWidget(chk)
+            self.filter_layout.addWidget(chk, index // 2, index % 2)
             self.issue_filter_boxes[issue_type] = chk
             
-        self.filter_layout.addStretch()
+    def sync_selection(self, *args):
+        enabled = [item for item in self.checkboxes if not item['is_collision']]
+        selected = [item for item in enabled if item['checkbox'].isChecked()]
+        self.selection_label.setText(f"적용 예정: {len({item['file_path'] for item in selected})}개 파일 · {len(selected)}개 태그\n"
+                                     "백업 성공 후 원본 저장 · .aseprite_backup")
+        self.btn_apply.setEnabled(bool(selected))
+        for box, items in [(self.chk_all, enabled)] + [
+                (box, [item for item in enabled if issue in item['issues']])
+                for issue, box in self.issue_filter_boxes.items()]:
+            count = sum(item['checkbox'].isChecked() for item in items)
+            box.blockSignals(True)
+            box.setTristate(True)
+            box.setCheckState(Qt.CheckState.Checked if items and count == len(items) else
+                              Qt.CheckState.PartiallyChecked if count else Qt.CheckState.Unchecked)
+            box.setEnabled(bool(items))
+            box.blockSignals(False)
+
+    def open_tag_menu(self, position):
+        row = self.table.rowAt(position.y())
+        if row < 0:
+            return
+        menu = QMenu(self)
+        menu.addAction("선택 텍스트 복사", self.copy_selection)
+        menu.addAction("원본 폴더 열기", lambda: QDesktopServices.openUrl(
+            QUrl.fromLocalFile(os.path.dirname(self.entries[row]['file_path']))))
+        if self.entries[row].get('suggestions'):
+            menu.addAction("제안 단어를 정상 단어로 등록…", lambda: self.handle_suggestion(row, True))
+            menu.addAction("이번 검수에서 제안 단어 무시…", lambda: self.handle_suggestion(row, False))
+        menu.exec(self.table.viewport().mapToGlobal(position))
+
+    def copy_selection(self):
+        cells = sorted(self.table.selectedIndexes(), key=lambda i: (i.row(), i.column()))
+        rows = {}
+        for index in cells:
+            rows.setdefault(index.row(), []).append(index.data() or "")
+        QApplication.clipboard().setText("\n".join("\t".join(row) for row in rows.values()))
+
+    def handle_suggestion(self, row, persist):
+        candidates = list(dict.fromkeys(s['word'] for s in self.entries[row].get('suggestions', [])))
+        word, accepted = QInputDialog.getItem(self, "제안 단어 선택", "대상 단어", candidates, 0, False)
+        if not accepted:
+            return
+        if persist:
+            reply = QMessageBox.question(self, "정상 단어 등록", f"'{word}'를 저장하고 다시 검수할까요?\n적용 선택은 안전한 기본값으로 초기화됩니다.",
+                                         QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                         QMessageBox.StandardButton.No)
+            if reply != QMessageBox.StandardButton.Yes:
+                return
+            try:
+                save_lexicon(list(self.custom_dict) + [word], getattr(self.custom_dict, 'typo_rules', {}))
+            except (ValueError, OSError) as exc:
+                QMessageBox.critical(self, "사전 저장 실패", str(exc))
+                return
+            self.custom_dict = load_dictionary()
+            owner = self.parent()
+            if owner is not None and hasattr(owner, 'custom_dict'):
+                owner.custom_dict = self.custom_dict
+        else:
+            ignored = getattr(self.custom_dict, 'ignored_words', set()) | {word.casefold()}
+            self.custom_dict = WordDictionary(self.custom_dict, getattr(self.custom_dict, 'typo_rules', {}), ignored)
+        self.refresh_entries()
+
+    def refresh_entries(self):
+        self.entries = build_report_entries(self.analysis_data, self.custom_dict, self.replace_pairs)
+        self.table.setRowCount(0)
+        self.checkboxes = []
+        self.issue_types_found = set()
+        while self.filter_layout.count():
+            item = self.filter_layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+        self.populate_table()
+        self.create_filter_checkboxes()
+        for item in self.checkboxes:
+            item['checkbox'].toggled.connect(self.sync_selection)
+        self.summary_label.setText(format_report_summary_text(build_report_summary(
+            self.analysis_data, self.entries, self.analysis_failures)))
+        self.table.resizeRowsToContents()
+        self.sync_selection()
 
     def toggle_all(self, state):
-        is_checked = state == Qt.CheckState.Checked.value
+        is_checked = state != Qt.CheckState.Unchecked.value
         for chk in self.issue_filter_boxes.values():
             chk.blockSignals(True)
             chk.setChecked(is_checked)
@@ -883,14 +1015,16 @@ class ReportDialog(QDialog):
                 item['checkbox'].setChecked(False)
             else:
                 item['checkbox'].setChecked(is_checked)
+        self.sync_selection()
 
     def toggle_by_issue(self, issue_type, state):
-        is_checked = state == Qt.CheckState.Checked.value
+        is_checked = state != Qt.CheckState.Unchecked.value
         for item in self.checkboxes:
             if item.get('is_collision'):
                 item['checkbox'].setChecked(False)
             elif issue_type in item['issues']:
                 item['checkbox'].setChecked(is_checked)
+        self.sync_selection()
 
     def confirm_and_accept(self):
         self.modifications_to_apply = {}
@@ -956,271 +1090,97 @@ class DropListWidget(QListWidget):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
+        from ui_theme import apply_theme, fit_window
+        from ui_workspace import build_workspace
+        apply_theme()
         self.setWindowTitle(APP_RELEASE_NAME)
-        available = self.screen().availableGeometry()
-        self.resize(min(720, available.width() - 40), min(980, available.height() - 60))
-
-        # ---------------------------------------------------
-        # 전체 UI 모던 스타일링 (QSS)
-        # ---------------------------------------------------
-        self.setStyleSheet("""
-            /* 전체 배경 및 기본 텍스트 */
-            QWidget {
-                background-color: #2b2b2b;
-                color: #e0e0e0;
-                font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
-                font-size: 13px;
-            }
-
-            /* 버튼 스타일 */
-            QPushButton {
-                background-color: #3d3d3d;
-                border: 1px solid #555555;
-                border-radius: 6px;
-                padding: 6px 12px;
-                color: #e0e0e0;
-                font-weight: 500;
-            }
-            QPushButton:hover {
-                background-color: #4a4a4a;
-                border: 1px solid #666666;
-            }
-            QPushButton:pressed {
-                background-color: #2a2a2a;
-            }
-            /* 검수 시작 메인 버튼 */
-            QPushButton#AnalyzeBtn {
-                background-color: #4CAF50;
-                color: white;
-                font-size: 15px;
-                font-weight: bold;
-                border: none;
-                border-radius: 8px;
-            }
-            QPushButton#AnalyzeBtn:hover {
-                background-color: #45a049;
-            }
-            QPushButton#AnalyzeBtn:pressed {
-                background-color: #3d8b40;
-            }
-
-            /* 그룹 박스 (섹션 나누기) */
-            QGroupBox {
-                border: 1px solid #555555;
-                border-radius: 8px;
-                margin-top: 25px; /* 타이틀 공간을 위해 마진 증가 */
-                padding-top: 15px;
-            }
-            QGroupBox::title {
-                subcontrol-origin: margin;
-                subcontrol-position: top left;
-                padding: 4px 8px; /* 패딩을 늘려 글자가 잘리지 않게 함 */
-                color: #4CAF50;
-                font-weight: bold;
-                font-size: 14px; /* 명시적인 폰트 크기 지정 */
-                left: 10px;
-                top: 2px;
-            }
-
-            /* 리스트 위젯 (드래그 앤 드롭 영역) */
-            QListWidget {
-                background-color: #1e1e1e;
-                border: 2px dashed #555555;
-                border-radius: 8px;
-                padding: 5px;
-                alternate-background-color: #252525;
-            }
-            QListWidget::item {
-                padding: 8px;
-                border-bottom: 1px solid #333333;
-            }
-            QListWidget::item:selected {
-                background-color: #3a5b3c;
-                border-radius: 4px;
-            }
-
-            /* 입력 창 */
-            QLineEdit, QTextEdit {
-                background-color: #1e1e1e;
-                border: 1px solid #555555;
-                border-radius: 6px;
-                padding: 6px;
-                color: #ffffff;
-            }
-            QLineEdit:focus, QTextEdit:focus {
-                border: 1px solid #4CAF50;
-            }
-
-            /* 테이블 위젯 (단어 치환 칸) */
-            QTableWidget {
-                background-color: #1e1e1e;
-                border: 1px solid #555555;
-                border-radius: 6px;
-                gridline-color: #333333;
-            }
-            QHeaderView::section {
-                background-color: #333333;
-                padding: 6px;
-                border: none;
-                border-right: 1px solid #444444;
-                border-bottom: 1px solid #444444;
-                font-weight: bold;
-                color: #e0e0e0;
-            }
-            QTableWidget::item {
-                padding: 4px;
-            }
-
-            /* 스크롤바 */
-            QScrollBar:vertical {
-                background-color: #2b2b2b;
-                width: 12px;
-                margin: 0px;
-            }
-            QScrollBar::handle:vertical {
-                background-color: #555555;
-                min-height: 20px;
-                border-radius: 6px;
-                margin: 2px;
-            }
-            QScrollBar::handle:vertical:hover {
-                background-color: #666666;
-            }
-            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
-                height: 0px;
-            }
-            
-            /* 라벨 */
-            QLabel {
-                color: #cccccc;
-            }
-        """)
-
+        fit_window(self, 720, 900)
         self.settings = load_settings()
         self.aseprite_path = self.settings.get("aseprite_path", DEFAULT_ASEPRITE_PATH)
         self.loaded_files = set()
         self.custom_dict = load_dictionary()
         self.analysis_failures = []
+        build_workspace(self)
 
-        main_widget = QWidget()
-        self.setCentralWidget(main_widget)
-        outer_layout = QVBoxLayout(main_widget)
-        self.content_scroll = QScrollArea()
-        self.content_scroll.setWidgetResizable(True)
-        content = QWidget()
-        self.content_scroll.setWidget(content)
-        outer_layout.addWidget(self.content_scroll, 1)
-        layout = QVBoxLayout(content)
-        layout.setContentsMargins(20, 20, 20, 20)
-        layout.setSpacing(15)
+    def update_host_status(self):
+        exists = os.path.isfile(self.aseprite_path)
+        self.host_status.setText("Aseprite 경로 확인 · 실행 미확인" if exists else "Aseprite 경로 미설정 · 설정에서 지정")
+        self.host_status.setToolTip(self.aseprite_path)
 
-        # --- 1. Top: Path & Dict Section ---
-        group_settings = QGroupBox("환경 설정")
-        path_layout = QGridLayout()
-        path_layout.setContentsMargins(15, 20, 15, 15)
-        path_layout.setSpacing(10)
-        
-        self.path_label = QLabel(f"Aseprite 경로: {self.aseprite_path}")
-        self.path_label.setWordWrap(True)
-        self.path_label.setStyleSheet("color: #aaa; font-size: 12px;")
-        btn_path = QPushButton("경로 변경")
-        btn_path.setFixedWidth(120)
-        btn_path.clicked.connect(self.change_aseprite_path)
+    def open_settings(self):
+        from ui_workspace import SettingsDialog
+        SettingsDialog(self).exec()
 
-        self.version_label = QLabel(get_version_text())
-        self.version_label.setStyleSheet("color: #888; font-size: 11px;")
-        btn_about = QPushButton("버전 정보")
-        btn_about.setFixedWidth(120)
-        btn_about.clicked.connect(self.show_about)
-        
-        btn_dict = QPushButton("📖 스펠링 사전 편집")
-        btn_dict.clicked.connect(self.open_dict_editor)
-        btn_dict.setMinimumHeight(35)
-        
-        path_layout.addWidget(self.path_label, 0, 0)
-        path_layout.addWidget(btn_path, 0, 1)
-        path_layout.addWidget(self.version_label, 1, 0)
-        path_layout.addWidget(btn_about, 1, 1)
-        path_layout.addWidget(btn_dict, 2, 0, 1, 2)
-        group_settings.setLayout(path_layout)
-        layout.addWidget(group_settings)
+    def show_introduction(self):
+        from ui_workspace import IntroductionDialog
+        if IntroductionDialog(self).exec() == QDialog.DialogCode.Accepted:
+            try:
+                settings = load_settings()
+                settings['introduction_seen'] = True
+                save_settings(settings)
+                self.settings = settings
+            except OSError as exc:
+                self.log_box.append(f"소개 확인 상태를 저장하지 못했습니다: {exc}")
 
-        # --- 2. Middle: File List Section ---
-        group_files = QGroupBox("작업할 Aseprite 파일 목록")
-        file_layout = QVBoxLayout()
-        file_layout.setContentsMargins(15, 20, 15, 15)
-        
-        lbl_drop = QLabel("💡 파일을 이곳에 드래그 앤 드롭 하세요 (.ase, .aseprite)")
-        lbl_drop.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        file_layout.addWidget(lbl_drop)
-        
-        self.file_list = DropListWidget()
-        self.file_list.setAlternatingRowColors(True)
-        self.file_list.setMinimumHeight(150)
-        self.file_list.files_dropped.connect(self.add_files)
-        file_layout.addWidget(self.file_list)
-        
-        btn_remove = QPushButton("🗑️ 선택한 파일 목록에서 제거")
-        btn_remove.clicked.connect(self.remove_selected_files)
-        file_layout.addWidget(btn_remove)
-        
-        group_files.setLayout(file_layout)
-        layout.addWidget(group_files, stretch=1)
+    def choose_files(self):
+        files, _ = QFileDialog.getOpenFileNames(self, "작업 파일 추가", "", "Aseprite (*.ase *.aseprite)")
+        self.add_files(collect_input_files(files))
 
-        # --- 3. Batch Replace Section (Dynamic List) ---
-        self.replace_group = QGroupBox("다중 일괄 단어 치환 (선택사항)")
-        replace_layout = QVBoxLayout()
-        replace_layout.setContentsMargins(15, 20, 15, 15)
-        
-        btn_replace_ctrl_layout = QHBoxLayout()
-        self.btn_add_replace = QPushButton("➕ 단어쌍 추가")
-        self.btn_add_replace.setFixedWidth(130)
-        self.btn_add_replace.clicked.connect(self.add_replace_row)
-        
-        self.btn_del_replace = QPushButton("➖ 선택된 항목 삭제")
-        self.btn_del_replace.setFixedWidth(150)
-        self.btn_del_replace.clicked.connect(self.del_replace_row)
-        
-        btn_replace_ctrl_layout.addWidget(self.btn_add_replace)
-        btn_replace_ctrl_layout.addWidget(self.btn_del_replace)
-        btn_replace_ctrl_layout.addStretch()
-        replace_layout.addLayout(btn_replace_ctrl_layout)
-        
-        self.replace_table = QTableWidget(0, 2)
-        self.replace_table.setHorizontalHeaderLabels(["찾을 단어 (Find)", "바꿀 단어 (Replace)"])
-        self.replace_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        self.replace_table.verticalHeader().setDefaultSectionSize(40) # 행(Row) 높이를 크게 고정하여 글자가 잘리지 않게 함
-        self.replace_table.setMinimumHeight(120)
-        self.replace_table.setMaximumHeight(350)
-        self.add_replace_row() # 기본 1행 추가
-        replace_layout.addWidget(self.replace_table)
-        
-        self.replace_group.setLayout(replace_layout)
-        layout.addWidget(self.replace_group)
+    def choose_folder(self):
+        folder = QFileDialog.getExistingDirectory(self, "작업 폴더 추가")
+        if folder:
+            self.add_files(collect_input_files([folder]))
 
-        # --- 4. Bottom Action Buttons & Log ---
-        action_layout = QVBoxLayout()
-        action_layout.setSpacing(10)
-        
-        btn_analyze = QPushButton("🚀 검수 및 수정 리포트 보기 (Analyze)")
-        btn_analyze.setObjectName("AnalyzeBtn") # ID for specific QSS styling
-        btn_analyze.setMinimumHeight(55)
-        btn_analyze.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn_analyze.clicked.connect(self.start_analysis)
-        action_layout.addWidget(btn_analyze)
+    def update_counts(self):
+        total, selected = self.file_list.count(), len(self.file_list.selectedItems())
+        self.file_counts.setText(f"전체 {total}개 · 선택 {selected}개")
+        self.btn_analyze.setText(f"태그 검수 시작 · 전체 {total}개")
+        self.btn_analyze.setEnabled(total > 0)
+        self.btn_split.setEnabled(selected > 0)
+        self.empty_hint.setVisible(total == 0)
 
-        self.btn_split = QPushButton("파일 용량 검사 및 분할")
-        self.btn_split.setMinimumHeight(38)
-        self.btn_split.clicked.connect(self.open_split_dialog)
-        action_layout.addWidget(self.btn_split)
-        
-        self.log_box = QTextEdit()
-        self.log_box.setReadOnly(True)
-        self.log_box.setMaximumHeight(120)
-        self.log_box.setPlaceholderText("작업 로그가 이곳에 표시됩니다...")
-        action_layout.addWidget(self.log_box)
-        
-        outer_layout.addLayout(action_layout)
+    def toggle_replace(self):
+        self.content_scroll.setVisible(not self.content_scroll.isVisible())
+
+    def toggle_log(self):
+        self.log_box.setVisible(not self.log_box.isVisible())
+
+    def update_recent_status(self):
+        lines = self.log_box.toPlainText().strip().splitlines()
+        if lines:
+            self.recent_status.setText(lines[-1])
+            self.recent_status.setToolTip(lines[-1])
+            role = "warning" if any(w in lines[-1] for w in ("실패", "중단", "오류")) else "success" if "완료" in lines[-1] else "muted"
+            self.recent_status.setProperty("role", role)
+            self.recent_status.style().unpolish(self.recent_status)
+            self.recent_status.style().polish(self.recent_status)
+
+    def update_replace_preview(self, *args):
+        if not hasattr(self, "replace_example"):
+            return
+        pairs = self.get_replace_pairs()
+        self.replace_toggle.setText(f"사용자 지정 단어 치환 · {len(pairs)}개")
+        text = self.replace_example.text()
+        for source, target in pairs:
+            text = text.replace(source, target)
+        result = format_tag_name_details(text, self.custom_dict)["name"]
+        seen = set()
+        notices = []
+        for row in range(self.replace_table.rowCount()):
+            item = self.replace_table.item(row, 0)
+            source = item.text().strip() if item else ""
+            if not source:
+                target = self.replace_table.item(row, 1)
+                if target and target.text().strip():
+                    notices.append("찾을 단어가 빈 행은 사용하지 않음")
+                continue
+            if source in seen:
+                notices.append("중복 찾기 규칙은 첫 행만 사용")
+            seen.add(source)
+        if any(target and any(target == other for other, _ in pairs) for _, target in pairs):
+            notices.append("연쇄 치환: 위에서 아래 순서로 적용")
+        self.replace_preview.setText(f"{self.replace_example.text()} → {result}" +
+                                    ("\n" + " · ".join(dict.fromkeys(notices)) if notices else ""))
 
     def change_aseprite_path(self):
         path, _ = QFileDialog.getOpenFileName(self, "Select aseprite.exe", "", "Executable (*.exe)")
@@ -1232,39 +1192,45 @@ class MainWindow(QMainWindow):
             self.log_box.append("Aseprite 경로가 저장되었습니다.")
 
     def open_dict_editor(self):
-        dialog = DictEditorDialog(self, self.custom_dict)
+        from ui_workspace import DictionaryDialog
+        dialog = DictionaryDialog(self, self.custom_dict)
         if dialog.exec() == QDialog.DialogCode.Accepted:
-            self.custom_dict = dialog.current_dict
-            try:
-                save_dictionary(self.custom_dict)
-                self.custom_dict = load_dictionary()
-                self.log_box.append("단어 사전이 업데이트 되었습니다.")
-            except Exception as e:
-                write_error_log("Failed to save custom dictionary.", e)
-                QMessageBox.critical(self, "사전 저장 실패", f"custom_dictionary.json 저장에 실패했습니다.\n{str(e)}")
+            self.custom_dict = load_dictionary()
+            self.settings = load_settings()
+            self.update_replace_preview()
+            self.log_box.append("정상 단어 및 오타 규칙 저장 완료 · 다음 검수부터 반영")
 
     def add_files(self, files):
+        added = 0
         for f in files:
+            f = os.path.abspath(f)
             if f not in self.loaded_files:
                 self.loaded_files.add(f)
                 self.file_list.addItem(f)
-        self.log_box.append(f"{len(files)}개 파일이 목록에 추가되었습니다.")
+                item = self.file_list.item(self.file_list.count() - 1)
+                item.setToolTip(f)
+                added += 1
+        self.update_counts()
+        self.log_box.append(f"{added}개 파일이 목록에 추가되었습니다.")
 
     def remove_selected_files(self):
         for item in self.file_list.selectedItems():
             self.loaded_files.remove(item.text())
             self.file_list.takeItem(self.file_list.row(item))
+        self.update_counts()
 
     def add_replace_row(self):
         row = self.replace_table.rowCount()
         self.replace_table.insertRow(row)
         self.replace_table.setItem(row, 0, QTableWidgetItem(""))
         self.replace_table.setItem(row, 1, QTableWidgetItem(""))
+        self.update_replace_preview()
 
     def del_replace_row(self):
         current_row = self.replace_table.currentRow()
         if current_row >= 0:
             self.replace_table.removeRow(current_row)
+        self.update_replace_preview()
 
     def get_replace_pairs(self):
         pairs = []
@@ -1374,4 +1340,6 @@ if __name__ == '__main__':
     app = QApplication(sys.argv)
     window = MainWindow()
     window.show()
+    if not os.path.exists(SETTINGS_FILE_PATH):
+        QTimer.singleShot(0, window.show_introduction)
     sys.exit(app.exec())

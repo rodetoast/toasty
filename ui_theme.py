@@ -1,0 +1,121 @@
+"""Southpaw visual roles for Qt widgets; no product icon or identity changes."""
+import os
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QColor, QFont, QFontDatabase, QPalette, QIcon, QPixmap, QImage
+from PyQt6.QtWidgets import QApplication, QPushButton, QStyle
+
+STYLE = """
+QWidget { color: #F5F3FF; font-size: 13px; }
+QMainWindow, QDialog { background: #151822; }
+QLabel { background: transparent; }
+QLabel[role="title"] { font-size: 19px; font-weight: 600; }
+QLabel[role="muted"] { color: #B7B9CB; }
+QLabel[role="warning"] { color: #FFD29B; }
+QLabel[role="success"] { color: #8ED4B4; }
+QPushButton, QToolButton { background: #202432; border: 1px solid #50566E;
+    border-radius: 6px; padding: 7px 12px; min-height: 18px; }
+QPushButton:hover, QToolButton:hover { background: #302743; border-color: #9F87E4; }
+QPushButton:pressed { background: #393E51; }
+QPushButton[role="primary"] { background: #7146BD; color: white; border-color: #7146BD; }
+QPushButton[role="primary"]:hover { background: #7B50C9; }
+QPushButton[role="primary"]:pressed { background: #6039A6; }
+QPushButton:disabled, QToolButton:disabled { color: #9296AC; background: #1B1E2B; border-color: #393E51; }
+QPushButton:focus, QToolButton:focus, QLineEdit:focus, QTableView:focus, QListView:focus,
+QTextEdit:focus, QCheckBox:focus, QRadioButton:focus { border: 1px solid #C5B6FF; }
+QLineEdit, QTextEdit, QListView, QTableView, QTreeView { background: #202432;
+    border: 1px solid #393E51; border-radius: 4px; selection-background-color: #302743;
+    selection-color: #F5F3FF; gridline-color: #393E51; }
+QLineEdit { padding: 6px; }
+QTableView::item, QListView::item { padding: 5px; }
+QTableView::item:selected, QListView::item:selected { background: #302743; color: #F5F3FF; }
+QHeaderView::section { background: #1B1E2B; color: #B7B9CB; padding: 7px;
+    border: none; border-bottom: 1px solid #393E51; }
+QTableCornerButton::section { background: #1B1E2B; border: none; }
+QGroupBox { border: 1px solid #393E51; border-radius: 6px; margin-top: 12px; padding: 10px; }
+QGroupBox::title { subcontrol-origin: margin; left: 12px; color: #B7B9CB; }
+QCheckBox, QRadioButton { spacing: 7px; padding: 3px; }
+QCheckBox::indicator, QTableView::indicator { width: 16px; height: 16px;
+    border: 2px solid #9296AC; border-radius: 3px; background: #151822; }
+QCheckBox::indicator:checked, QTableView::indicator:checked { background: #7146BD; border-color: #C5B6FF; }
+QCheckBox::indicator:indeterminate { background: #50566E; border-color: #C5B6FF; }
+QCheckBox::indicator:disabled, QTableView::indicator:disabled { background: #1B1E2B; border-color: #393E51; }
+QRadioButton::indicator { width: 16px; height: 16px; border-radius: 9px;
+    border: 2px solid #9296AC; background: #151822; }
+QRadioButton::indicator:checked { background: #7146BD; border-color: #C5B6FF; }
+QRadioButton::indicator:disabled { background: #1B1E2B; border-color: #393E51; }
+QTabWidget::pane { border: 1px solid #393E51; }
+QTabBar::tab { background: #202432; color: #B7B9CB; padding: 8px 14px; border-bottom: 2px solid transparent; }
+QTabBar::tab:selected { color: #F5F3FF; background: #302743; border-bottom-color: #9F87E4; }
+QScrollArea { border: none; background: transparent; }
+QScrollBar:vertical { background: #1B1E2B; width: 12px; }
+QScrollBar:horizontal { background: #1B1E2B; height: 12px; }
+QScrollBar::handle { background: #545A74; border-radius: 4px; min-height: 24px; min-width: 24px; }
+QScrollBar::handle:hover { background: #9296AC; }
+QScrollBar::add-line, QScrollBar::sub-line { height: 0; width: 0; }
+QToolTip, QMenu { background: #202432; color: #F5F3FF; border: 1px solid #50566E; padding: 6px; }
+QMenu::item:selected { background: #302743; }
+QSplitter::handle { background: #393E51; }
+"""
+
+
+def apply_theme(app=None):
+    app = app or QApplication.instance()
+    if not app or app.property("southpaw_theme"):
+        return
+    app.setStyle("Fusion")
+    palette = QPalette()
+    for role, value in ((QPalette.ColorRole.Window, "#151822"),
+                        (QPalette.ColorRole.Base, "#202432"),
+                        (QPalette.ColorRole.AlternateBase, "#1B1E2B"),
+                        (QPalette.ColorRole.Text, "#F5F3FF"),
+                        (QPalette.ColorRole.WindowText, "#F5F3FF"),
+                        (QPalette.ColorRole.Button, "#202432"),
+                        (QPalette.ColorRole.ButtonText, "#F5F3FF"),
+                        (QPalette.ColorRole.Highlight, "#302743"),
+                        (QPalette.ColorRole.HighlightedText, "#F5F3FF")):
+        palette.setColor(role, QColor(value))
+    palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text, QColor("#9296AC"))
+    palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.WindowText, QColor("#9296AC"))
+    app.setPalette(palette)
+    installed = set(QFontDatabase.families())
+    if not installed:
+        # Windows' offscreen Qt plugin does not enumerate system fonts.
+        system_font = os.path.join(os.environ.get("WINDIR", "C:/Windows"), "Fonts", "malgun.ttf")
+        font_id = QFontDatabase.addApplicationFont(system_font)
+        fallback = QFontDatabase.applicationFontFamilies(font_id) if font_id >= 0 else []
+        installed.update(fallback)
+    else:
+        fallback = []
+    family = next((f for f in ("Pretendard Variable", "Segoe UI Variable", "Malgun Gothic", "Segoe UI")
+                   if f in installed), fallback[0] if fallback else app.font().family())
+    font = QFont(family)
+    font.setPixelSize(13)
+    app.setFont(font)
+    app.setStyleSheet(STYLE)
+    app.setProperty("southpaw_theme", True)
+
+
+def button(text, callback, parent=None, *, primary=False, icon=None):
+    widget = QPushButton(text, parent)
+    if primary:
+        widget.setProperty("role", "primary")
+    if icon:
+        source = widget.style().standardIcon(icon)
+        monochrome = QIcon()
+        for mode, color in ((QIcon.Mode.Normal, "#B7B9CB"), (QIcon.Mode.Disabled, "#9296AC")):
+            image = source.pixmap(16, 16).toImage().convertToFormat(QImage.Format.Format_ARGB32)
+            for x in range(image.width()):
+                for y in range(image.height()):
+                    pixel = image.pixelColor(x, y)
+                    tone = QColor(color)
+                    tone.setAlpha(round(pixel.alpha() * (255 - min(pixel.red(), pixel.green(), pixel.blue())) / 255))
+                    image.setPixelColor(x, y, tone)
+            monochrome.addPixmap(QPixmap.fromImage(image), mode)
+        widget.setIcon(monochrome)
+    widget.clicked.connect(callback)
+    return widget
+
+
+def fit_window(window, width, height):
+    available = window.screen().availableGeometry()
+    window.resize(min(width, available.width() - 40), min(height, available.height() - 60))
