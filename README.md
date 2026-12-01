@@ -12,6 +12,8 @@
 `codex/tagmaster-ui-refresh-20261201`의 개발 소스이며 기존 운영0.4.0 EXE와 다릅니다.
 [실제 Qt 화면 갤러리](docs/ui-reviews/southpaw-refresh/README.md) ·
 [구현·사용자 데이터 호환성·검증](docs/UI_REFRESH_IMPLEMENTATION.md).
+최신 [2차 완성도 구현 갤러리](docs/ui-reviews/southpaw-polish/README.md) ·
+[Pretendard/리소스·실행 상태·검증](docs/UI_POLISH_IMPLEMENTATION.md).
 신규 오타 규칙은 기존 settings.json의 typo_corrections 키에 저장됩니다.
 
 Aseprite(`.ase`, `.aseprite`) 파일의 애니메이션 태그(Tags) 이름과 속성을 자동으로 검수하고 일괄 수정해주는 Windows 데스크톱 애플리케이션입니다.

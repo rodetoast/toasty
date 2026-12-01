@@ -40,3 +40,11 @@ codex/tagmaster-ui-refresh-20261201에서 작업했다. 공통 테마·작업 �
 [실제 Qt 화면](docs/ui-reviews/southpaw-refresh/README.md), [현재 상태](docs/PROJECT_STATUS.md)를 참조한다.
 신규13/GUI23/엔진52 및 관련 회귀, 임시 복사본 실제 Aseprite 저장/백업/분할 검증 통과.
 물리 Windows 독립 실사용·새 EXE·런처 업데이트는 미검증. 제품 버전0.4.0·이름·아이콘·운영 배포 유지.
+
+### 2차 완성도 — 2026-12-01
+
+승인 cc2ab0d, 소스8597d1b. [구현/검증](docs/UI_POLISH_IMPLEMENTATION.md),
+[화면](docs/ui-reviews/southpaw-polish/README.md). Pretendard/OFL와 선형 아이콘 내장,
+체크 표식, 실제 Repeat/리포트·사전·계획표·그래픽 소개 및 경로/요청 세대 기반 실행 상태 개선.
+신규11/GUI23의 100~200%, UI13/안정성 및 실제 --version 응답 확인. 기존 엔진/호스트 저장
+검증은 재사용했고 후보 빌드·버전·제품명/아이콘·운영 배포는 변경하지 않았다.

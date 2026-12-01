@@ -1,6 +1,6 @@
 # AsepriteTagMaster 개발 현황
 
-확인일 2026-12-01 · 기본 브랜치 `main` · [UI 개발 브랜치](https://github.com/rodetoast/toasty/tree/codex/tagmaster-ui-refresh-20261201) · [구현 소스 3c7be75](https://github.com/rodetoast/toasty/commit/3c7be759e6ab29d2a222c52af906cf51810ae9a3)
+확인일 2026-12-01 · 기본 브랜치 `main` · [UI 개발 브랜치](https://github.com/rodetoast/toasty/tree/codex/tagmaster-ui-refresh-20261201) · [2차 구현 8597d1b](https://github.com/rodetoast/toasty/commit/8597d1b259d9ba1896d722364fe1937ab1ac19cb)
 
 애니메이터가 Aseprite 태그 이름과 속성을 규칙에 맞춰 일괄 검수·수정합니다.
 
@@ -25,10 +25,19 @@
 초기 소개 및 별도 설정. 이름·제품 아이콘·app_id·실행 파일명·기존 사용자 데이터 경로 유지.
 10MB 분할 엔진은 변경하지 않았습니다. 신규 규칙은 settings.json 추가 키로 저장합니다.
 
-**이번 검증** 신규 13 / GUI 23 / 엔진 52, 기존 안정성·오타 회귀 및 문법 검사 통과.
+**1차 검증** 신규 13 / GUI 23 / 엔진 52, 기존 안정성·오타 회귀 및 문법 검사 통과.
 Qt offscreen 100~200% 관련 검사, 실제 Aseprite CLI의 임시 복사본 분할/태그 저장/백업 검증,
 원본 SHA-256 불변 확인. [실제 Qt 구현 갤러리](ui-reviews/southpaw-refresh/README.md) ·
 [결정·검증 범위](UI_REFRESH_IMPLEMENTATION.md). 운영 카탈로그는 이번에 변경하지 않았습니다.
+
+**2차 완성도 개선 (cc2ab0d 승인)** Pretendard/OFL 내장·spec 리소스 계약, Lucide 선형 UI 아이콘,
+체크/부분 선택/비활성 표식, 파일명+경로, 리포트 핵심 집계·실제 Repeat·제안 버튼,
+사전 필터/보호 안내, 구조화된 분할 계획, 그래픽 소개 및 경로/세션 바인딩 실행 상태를 구현했습니다.
+신규11/GUI23의 100~200% 관련 검사, 기존 UI13/안정성/문법 검사 통과. 실제 설치 Aseprite
+1.3.18.6-x64 --version 및 임시 설정 저장 후 메인 반영을 확인했습니다. 교정·분할 엔진 및
+1차 저장/백업 검증은 재사용하며 이번에 리소스 파일을 열거나 저장하지 않았습니다.
+[2차 실제 화면](ui-reviews/southpaw-polish/README.md) · [상태 모델·출처·검증](UI_POLISH_IMPLEMENTATION.md).
+실제 EXE의 폰트/SVG 로딩은 빌드 제외 범위이므로 미검증입니다.
 
 **이력** 설계 자료 등록 당시에는 구현 전이었으며, 이후 사용자 승인으로 위 개발 브랜치에서 구현했습니다.
 [담당 GPT 인계 및 화면별 적용 참고](design-references/southpaw-ui-refresh/README.md).
