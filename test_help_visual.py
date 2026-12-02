@@ -15,8 +15,8 @@ class HelpVisualTests(unittest.TestCase):
     tearDown = fixtures.RefreshTests.tearDown
 
     def test_independent_cards_and_real_example_outputs(self):
-        dialog = RulesDialog(self.window)
-        self.assertEqual(len(dialog.content.findChildren(RuleCard)),4)
+        dialog = RulesDialog(self.window, topic=0)
+        self.assertEqual(len(dialog.content.findChildren(RuleCard)),3)
         for number,title,before,after,explanation in RULE_EXAMPLES:
             tag = before.split(' · ')[0]
             expected = after.split(' · ')[0]
@@ -29,18 +29,18 @@ class HelpVisualTests(unittest.TestCase):
         dialog.reject()
 
     def test_selection_and_protection_explanations_preserved(self):
-        dialog = RulesDialog(self.window)
+        dialog = RulesDialog(self.window, topic=0)
         content = dialog.content.plain_text()
         for expected in ('기본 선택','기본 미선택','적용 불가','같은 항목','정상 단어',
-                         '이번 검수 무시','백업 검증','원본','태그 중간','용량과 관계없이'):
+                         '이번 검수 무시','백업 검증','원본'):
             self.assertIn(expected,content)
         self.assertTrue(dialog.details.content.isHidden())
-        self.assertEqual(dialog.details.content.toHtml().count('fuzzy ratio'),1)
+        self.assertEqual(dialog.details.content.text().count('fuzzy ratio'),1)
         self.assertIn('첫 글자 동일',RULES_HTML)
         dialog.reject()
 
     def test_narrow_comparison_stacks_and_footer_stays_visible(self):
-        dialog = RulesDialog(self.window)
+        dialog = RulesDialog(self.window, topic=0)
         dialog.resize(380,560)
         dialog.show()
         QTest.qWait(20)
@@ -59,7 +59,7 @@ class HelpVisualTests(unittest.TestCase):
         dialog.close_button.click()
 
     def test_wide_comparison_and_no_data_written(self):
-        dialog = RulesDialog(self.window)
+        dialog = RulesDialog(self.window, topic=0)
         dialog.resize(800,700)
         dialog.show()
         QTest.qWait(20)
@@ -72,8 +72,7 @@ class HelpVisualTests(unittest.TestCase):
         intro = IntroductionDialog(self.window)
         self.assertEqual(len(intro.findChildren(IntroductionDiagram)),1)
         content = '\n'.join(label.text() for label in intro.findChildren(QLabel))
-        for expected in ('이름 형식 통일','등록된 오타 교정','반복 설정 확인',
-                         '정상 단어','기본 미선택','이름 충돌','백업'):
+        for expected in ('태그 검수','파일 분할','반복 설정','원본','백업'):
             self.assertIn(expected,content)
         intro.reject()
         self.assertEqual(list(self.root.iterdir()),[])

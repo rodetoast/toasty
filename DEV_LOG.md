@@ -81,3 +81,12 @@ DWM 다크 캡션을 추가했다. [전체 결정/검증/미검증](docs/USER_FE
 열기는 보안 정책 차단, 원문만 확인했다. 실제 Qt100/200% 캡처와 검증/미검증을
 [화면 기록](docs/ui-reviews/help-visual-20261202/README.md) 및
 [구현 기록](docs/HELP_VISUAL_IMPLEMENTATION.md)에 분리했다. 버전·빌드·운영 변경 없음.
+
+### Windows 실사용 9개 피드백 — 2026-12-02
+
+기준3695d22. 설정·사전, 작업별 백업 선택, 빈 목록, 치환 예시, 구체적 분할 진단,
+개발판 Shell 그룹과 창 제목, 단순 소개/주제별 도움말, 스크롤 공간을 개선했다.
+관련117개·200%11개·실제 임시 복사본 저장/분할 및 Windows 속성 확인.
+[검증·중첩 태그 검토](docs/USABILITY_CLEANUP_IMPLEMENTATION.md) ·
+[실제 화면](docs/ui-reviews/usability-cleanup-20261202/README.md). 기존 교정·보호·출력
+검증과 패키지 식별자는 유지. 작업표시줄 아이콘 최종 시각 확인/빌드/운영 변경 없음.

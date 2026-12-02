@@ -6,7 +6,7 @@ from PyQt6.QtCore import Qt, QThread, pyqtSignal, QSize, QRectF
 from PyQt6.QtGui import QFont, QColor, QPainter, QPen
 from PyQt6.QtWidgets import (QDialog, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QLineEdit, QTableWidget, QTableWidgetItem, QHeaderView, QTabWidget, QMessageBox,
-    QTextEdit, QScrollArea, QAbstractItemView, QFileDialog, QStyle, QStyledItemDelegate, QStyleOptionViewItem, QComboBox)
+    QTextEdit, QScrollArea, QAbstractItemView, QFileDialog, QStyle, QStyledItemDelegate, QStyleOptionViewItem, QComboBox, QGroupBox)
 
 from ui_theme import apply_theme, button, fit_window, line_icon
 from dictionary_rules import validate_typo_rules
@@ -66,7 +66,7 @@ def build_workspace(window):
     layout.setContentsMargins(16, 14, 16, 14)
     layout.setSpacing(10)
     header = section(layout, m.APP_NAME, "title")
-    header.addWidget(button("도움말", window.show_introduction, icon=QStyle.StandardPixmap.SP_DialogHelpButton))
+    header.addWidget(button("도움말", window.show_help, icon=QStyle.StandardPixmap.SP_DialogHelpButton))
     header.addWidget(button("설정", window.open_settings, icon=QStyle.StandardPixmap.SP_FileDialogDetailedView))
     window.version_label = label(m.get_version_text(), "muted")
     window.version_label.hide()
@@ -75,14 +75,15 @@ def build_workspace(window):
     window.host_status = label("", "muted")
     layout.addWidget(window.host_status)
     outer = layout
-    window.workspace_scroll = QScrollArea()
-    window.workspace_scroll.setWidgetResizable(True)
+    workspace_scroll = QScrollArea()
+    window.workspace_scroll = workspace_scroll
+    workspace_scroll.setWidgetResizable(True)
     body = QWidget()
-    window.workspace_scroll.setWidget(body)
-    outer.addWidget(window.workspace_scroll, 1)
+    workspace_scroll.setWidget(body)
+    outer.addWidget(workspace_scroll, 1)
     layout = QVBoxLayout(body)
-    layout.setContentsMargins(0, 0, 0, 0)
-    layout.setSpacing(10)
+    layout.setContentsMargins(0, 0, 8, 0)
+    layout.setSpacing(8)
     toolbar = section(layout, "작업 파일")
     toolbar.addWidget(button("파일 추가", window.choose_files, icon=QStyle.StandardPixmap.SP_FileIcon))
     toolbar.addWidget(button("폴더 추가", window.choose_folder, icon=QStyle.StandardPixmap.SP_DirIcon))
@@ -93,20 +94,22 @@ def build_workspace(window):
     window.file_list.files_dropped.connect(window.add_files)
     window.file_list.itemSelectionChanged.connect(window.update_counts)
     layout.addWidget(window.file_list, 1)
-    window.empty_hint = label(".ase / .aseprite 파일 또는 폴더를 놓으세요", "muted")
-    layout.addWidget(window.empty_hint)
+    window.empty_hint = label("작업할 파일을 추가하세요\n\n파일이나 폴더를 여기에 끌어 놓거나 위의 추가 버튼을 사용하세요.\n.ase / .aseprite", "muted")
+    window.empty_hint.setParent(window.file_list.viewport())
+    window.empty_hint.setMargin(12)
+    window.empty_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    window.empty_hint.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+    window.file_list.empty_hint = window.empty_hint
     counts = QHBoxLayout()
     window.file_counts = label("전체 0개 · 선택 0개", "muted")
     counts.addWidget(window.file_counts)
     counts.addStretch()
-    counts.addWidget(button("목록에서 제거", window.remove_selected_files, icon=QStyle.StandardPixmap.SP_TrashIcon))
+    window.remove_files_button = button("목록에서 제거", window.remove_selected_files, icon=QStyle.StandardPixmap.SP_TrashIcon)
+    counts.addWidget(window.remove_files_button)
     layout.addLayout(counts)
     window.replace_toggle = button("태그 단어 바꾸기 · 0개", window.toggle_replace)
     window.replace_toggle.setIcon(line_icon("chevron-right"))
     layout.addWidget(window.replace_toggle)
-    window.content_scroll = QScrollArea()
-    window.content_scroll.setWidgetResizable(True)
-    window.content_scroll.setMaximumHeight(330)
     window.replace_panel = QWidget()
     rules = QVBoxLayout(window.replace_panel)
     rules.setContentsMargins(0, 0, 0, 0)
@@ -122,27 +125,14 @@ def build_workspace(window):
     actions.addWidget(button("규칙 추가", window.add_replace_row))
     actions.addWidget(button("선택 규칙 제거", window.del_replace_row))
     rules.addLayout(actions)
-    window.replace_example = QLineEdit("chase_attck_End")
-    window.replace_example.setPlaceholderText("변환 예시 태그")
-    window.replace_example.textChanged.connect(window.update_replace_preview)
-    rules.addWidget(label("변환 테스트", "section"))
-    test_row = QHBoxLayout()
-    test_row.addWidget(window.replace_example)
-    test_row.addWidget(label("→"))
-    window.replace_result = QLineEdit()
-    window.replace_result.setReadOnly(True)
-    window.replace_result.setAccessibleName("변환 테스트 결과")
-    test_row.addWidget(window.replace_result)
-    rules.addLayout(test_row)
+    rules.addWidget(label("예: Dash → Run  |  Dash_Start → Run_Start", "section"))
     window.replace_preview = label("", "muted")
     rules.addWidget(window.replace_preview)
-    rules.addWidget(label("현재 작업의 치환 예시 · 실제 파일은 변경하지 않습니다.", "muted"))
-    window.content_scroll.setWidget(window.replace_panel)
-    layout.addWidget(window.content_scroll)
-    window.content_scroll.hide()
+    rules.addWidget(label("입력한 순서대로 적용합니다. 실제 변경은 검수 리포트에서 확인하세요.", "muted"))
+    layout.addWidget(window.replace_panel)
+    window.replace_panel.hide()
     window.replace_table.itemChanged.connect(window.update_replace_preview)
     window.add_replace_row()
-    layout.addWidget(button("태그 단어 사전", window.open_dict_editor, icon="book-open"))
     layout = outer
     window.btn_analyze = button("태그 검수 시작 · 전체 0개", window.start_analysis, primary=True)
     window.btn_analyze.setMinimumHeight(28)
@@ -157,6 +147,7 @@ def build_workspace(window):
     layout.addWidget(window.log_toggle)
     window.log_box = QTextEdit()
     window.log_box.setReadOnly(True)
+    window.log_box.setMinimumHeight(54)
     window.log_box.setMaximumHeight(135)
     window.log_box.textChanged.connect(window.update_recent_status)
     layout.addWidget(window.log_box)
@@ -338,6 +329,15 @@ class HostCheck(QThread):
             self.result.emit(HostStatus(path_key(self.path), "failed", str(exc)))
 
 
+def settings_section(layout, title):
+    group = QGroupBox()
+    group.setStyleSheet('QGroupBox { margin-top: 0; padding: 2px; }')
+    column = QVBoxLayout(group)
+    column.addWidget(label(title, 'section'))
+    layout.addWidget(group)
+    return column
+
+
 class SettingsDialog(QDialog):
     def __init__(self, parent):
         import main as m
@@ -347,7 +347,7 @@ class SettingsDialog(QDialog):
         self.generation = 0
         self.probe_state = status_for_path(parent.aseprite_path, getattr(parent, '_host_state', None))
         self.setWindowTitle("환경 설정")
-        fit_window(self, 620, 480)
+        fit_window(self, 620, 550)
         outer = QVBoxLayout(self)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -356,25 +356,30 @@ class SettingsDialog(QDialog):
         outer.addWidget(scroll, 1)
         layout = QVBoxLayout(content)
         layout.setAlignment(Qt.AlignmentFlag.AlignTop)
-        section(layout, "환경 설정")
-        layout.addWidget(label("Aseprite 실행 파일"))
+        layout.setContentsMargins(0, 0, 8, 0)
+        connection = settings_section(layout, "Aseprite 연결")
+        connection.addWidget(label("실행 파일 위치"))
         self.path = QLineEdit(parent.aseprite_path)
-        layout.addWidget(self.path)
+        connection.addWidget(self.path)
         row = QHBoxLayout()
         self.browse_button = button("찾기", self.browse, icon=QStyle.StandardPixmap.SP_DirOpenIcon)
         row.addWidget(self.browse_button)
         self.check = button("실행 확인", self.check_host)
         row.addWidget(self.check)
-        layout.addLayout(row)
+        connection.addLayout(row)
         self.status = label(self.probe_state.text, self.probe_state.role)
-        layout.addWidget(self.status)
-        layout.addWidget(label("실행 확인으로 Aseprite를 사용할 수 있는지 확인하세요. 파일 저장 검증과는 별도입니다.", "muted"))
+        connection.addWidget(self.status)
+        review = settings_section(layout, "태그 검수 설정")
+        review.addWidget(label("정상 단어와 등록된 오타 교정 규칙을 관리합니다.", "muted"))
+        review.addWidget(button("태그 단어 사전 관리", lambda: parent.open_dict_editor(self), icon="book-open"))
         from ui_feedback import BackupOptions
         self.backup = BackupOptions(m.load_settings())
-        layout.addWidget(self.backup)
-        layout.addWidget(label("분할: 용량 제한 없이 태그 경계로 분할 · 원본 유지 · 별도 _split 폴더", "muted"))
-        layout.addWidget(label(m.get_version_text(), "muted"))
-        layout.addWidget(button("버전 정보", parent.show_about))
+        settings_section(layout, "백업 저장 위치").addWidget(self.backup)
+        info = settings_section(layout, "프로그램 정보")
+        info_row = QHBoxLayout()
+        info_row.addWidget(label(m.get_version_text(), "muted"), 1)
+        info_row.addWidget(button("버전 정보", lambda: QMessageBox.information(self, "프로그램 정보", m.format_about_message())))
+        info.addLayout(info_row)
         row = QHBoxLayout()
         self.cancel_button = button("취소", self.reject)
         self.save_button = button("설정 저장", self.save, primary=True)
@@ -431,7 +436,7 @@ class SettingsDialog(QDialog):
         if self.worker and self.worker.isRunning():
             return
         path = self.path.text().strip()
-        if not os.path.isfile(path):
+        if path != self.window.aseprite_path and not os.path.isfile(path):
             self.status.setText("실행 파일을 찾을 수 없습니다.")
             return
         settings = m.load_settings()
@@ -439,7 +444,8 @@ class SettingsDialog(QDialog):
         settings.update(self.backup.values())
         try:
             import backup_policy
-            backup_policy.validate_settings(settings, self.window.loaded_files)
+            if settings['backup_folder']:
+                backup_policy.validate_settings(dict(settings, backup_mode='fixed'))
             m.save_settings(settings)
         except (OSError, ValueError) as exc:
             self.status.setText(str(exc))
@@ -530,7 +536,7 @@ class IntroductionDialog(QDialog):
         import main as m
         super().__init__(parent)
         self.setWindowTitle(f"{m.APP_NAME} 소개")
-        fit_window(self, 640, 600)
+        fit_window(self, 640, 530)
         layout = QVBoxLayout(self)
         section(layout, m.APP_NAME, "title")
         layout.addWidget(label("애니메이션 태그를 검수하고, 원하는 태그 사이에서 파일을 나누세요.", "muted"))
@@ -539,21 +545,25 @@ class IntroductionDialog(QDialog):
         content = QWidget()
         explanation = QVBoxLayout(content)
         explanation.setContentsMargins(0,0,8,0)
-        explanation.addWidget(IntroductionDiagram())
-        for title, purpose in (
-                ('이름 형식 통일','함께 쓰는 애니메이션 이름을 알아보기 쉽게 맞춥니다. idle → Idle'),
-                ('등록된 오타 교정','잘못 입력한 단어를 찾되 정상 단어는 보호합니다. Attck → Attack'),
-                ('반복 설정 확인','회사 (Loop) 규칙에 맞춰 Repeat 1을 제안합니다. 의도한 설정인지 검토하세요.')):
-            explanation.addWidget(label(title,'section'))
-            explanation.addWidget(label(purpose,'muted'))
-        explanation.addWidget(label('확실하지 않은 스펠링 제안은 기본 미선택 · 이름 충돌은 적용 불가','warning'))
+        from ui_help import HELP_STYLE, RuleCard
+        content.setStyleSheet(HELP_STYLE)
+        explanation.setAlignment(Qt.AlignmentFlag.AlignTop)
+        explanation.addWidget(RuleCard('01', '태그 검수', 'attack_end', 'Attack_End',
+            '이름, 오타, 반복 설정을 확인하고 원하는 변경만 선택해 저장합니다.'))
+        explanation.addWidget(label('02  애니메이션 파일 분할', 'section'))
+        explanation.addWidget(IntroductionDiagram(split_only=True))
+        explanation.addWidget(label('선택한 태그 경계에서 나누고, 원본은 유지합니다.', 'muted'))
         scroll.setWidget(content)
         layout.addWidget(scroll, 1)
-        layout.addWidget(label("① 파일 추가 → ② 검수 결과 확인 → ③ 원하는 변경만 선택해 저장\n저장 전 백업합니다. 분할은 원본을 유지하고 별도 파일을 만듭니다.", "muted"))
-        from ui_feedback import RulesDialog
-        layout.addWidget(button('검수 규칙 자세히 보기', lambda: RulesDialog(self).exec(), icon='circle-question-mark'))
-        layout.addStretch()
+        layout.addWidget(label('원본을 수정하기 전에 백업합니다. 자세한 사용법은 메인 화면의 도움말에서 확인하세요.', 'success'))
         row = QHBoxLayout()
         row.addWidget(button("바로 작업하기", self.accept))
-        row.addWidget(button("초기 설정", lambda: (self.accept(), parent.open_settings()), primary=True))
+        settings = button("초기 설정", self.open_settings_after_intro, primary=True)
+        row.addWidget(settings)
         layout.addLayout(row)
+
+    def open_settings_after_intro(self):
+        from PyQt6.QtCore import QTimer
+        parent = self.parentWidget()
+        self.accept()
+        QTimer.singleShot(0, parent.open_settings)

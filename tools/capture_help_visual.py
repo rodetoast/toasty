@@ -27,7 +27,7 @@ def capture(output, revision):
             if not widget.grab().save(str(output/f'{name}.png')):
                 raise RuntimeError('Qt capture failed')
             print(name,widget.width(),widget.height(),widget.devicePixelRatioF())
-        help = RulesDialog(window)
+        help = RulesDialog(window, topic=0)
         help.resize(760,900)
         help.show()
         save(help,'rules-top')

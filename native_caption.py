@@ -1,9 +1,26 @@
 """Best-effort native DWM caption colors; no frameless windows or OS changes."""
 import ctypes
 import os
+import sys
 import weakref
 from PyQt6.QtCore import QObject, QEvent, QTimer
 from PyQt6.QtWidgets import QApplication, QMainWindow, QDialog
+
+
+SOURCE_TASKBAR_ID = "SouthpawGames.AsepriteTagTools.Source"
+
+
+def set_source_taskbar_identity():
+    # Leave the packaged app and its existing launcher shortcuts in their current group.
+    if os.name != 'nt' or getattr(sys, 'frozen', False):
+        return False
+    try:
+        setter = ctypes.WinDLL('shell32').SetCurrentProcessExplicitAppUserModelID
+        setter.argtypes = [ctypes.c_wchar_p]
+        setter.restype = ctypes.c_long
+        return setter(SOURCE_TASKBAR_ID) == 0
+    except (OSError, AttributeError):
+        return False
 
 
 def set_dark_caption_handle(handle, setter=None):

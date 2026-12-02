@@ -2,7 +2,7 @@
 import os
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (QWidget, QDialog, QVBoxLayout, QHBoxLayout, QLabel,
-    QComboBox, QLineEdit, QFileDialog, QMessageBox, QTextBrowser, QToolButton, QScrollArea)
+    QLineEdit, QFileDialog, QTextBrowser, QToolButton, QScrollArea, QRadioButton, QButtonGroup, QStackedWidget)
 from ui_theme import button, fit_window
 import backup_policy
 
@@ -42,12 +42,6 @@ class BackupOptions(QWidget):
         super().__init__(parent)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(QLabel('백업 저장 위치'))
-        self.mode = QComboBox()
-        self.mode.addItem('원본 파일이 있는 폴더', 'local')
-        self.mode.addItem('지정한 고정 폴더에 모아서 저장', 'fixed')
-        self.mode.setCurrentIndex(1 if settings.get('backup_mode') == 'fixed' else 0)
-        layout.addWidget(self.mode)
         row = QHBoxLayout()
         self.folder = QLineEdit(settings.get('backup_folder', ''))
         self.folder.setPlaceholderText('기존 고정 백업 폴더')
@@ -55,18 +49,7 @@ class BackupOptions(QWidget):
         self.browse = button('찾기', self.choose, icon='folder-plus')
         row.addWidget(self.browse)
         layout.addLayout(row)
-        layout.addWidget(wrapped('백업 위치는 다음 실행에도 유지됩니다. 백업을 확인할 수 없으면 원본을 저장하지 않습니다.', 'muted'))
-        self.details = DetailsDisclosure('백업 저장 방식 자세히', wrapped(
-            '실제 백업은 .aseprite_backup 하위에 원본 경로별로 저장합니다. '
-            'SHA-256 검증 실패 시 해당 원본 저장 중단 · 임의 위치 변경 없음', 'muted'))
-        layout.addWidget(self.details)
-        self.mode.currentIndexChanged.connect(self.refresh)
-        self.refresh()
-
-    def refresh(self):
-        enabled = self.mode.currentData() == 'fixed'
-        self.folder.setEnabled(enabled)
-        self.browse.setEnabled(enabled)
+        layout.addWidget(wrapped('고정 폴더 경로만 저장합니다. 이번 작업의 백업 방식은 검수 후 저장할 때 선택합니다.', 'muted'))
 
     def choose(self):
         value = QFileDialog.getExistingDirectory(self, '고정 백업 폴더', self.folder.text())
@@ -74,7 +57,7 @@ class BackupOptions(QWidget):
             self.folder.setText(value)
 
     def values(self):
-        return dict(backup_mode=self.mode.currentData(), backup_folder=self.folder.text().strip())
+        return dict(backup_folder=self.folder.text().strip())
 
 
 class BackupSettingsDialog(QDialog):
@@ -100,7 +83,8 @@ class BackupSettingsDialog(QDialog):
         settings = m.load_settings()
         settings.update(self.options.values())
         try:
-            backup_policy.validate_settings(settings, self.sources)
+            if settings['backup_folder']:
+                backup_policy.validate_settings(dict(settings, backup_mode='fixed'), self.sources)
             m.save_settings(settings)
         except (OSError, ValueError) as exc:
             self.feedback.setText(str(exc))
@@ -112,8 +96,9 @@ class SaveConfirmationDialog(QDialog):
     def __init__(self, parent, modifications):
         super().__init__(parent)
         self.modifications = modifications
+        self.selected_settings = None
         self.setWindowTitle('백업 및 저장 확인')
-        fit_window(self, 660, 420)
+        fit_window(self, 660, 490)
         layout = QVBoxLayout(self)
         layout.addWidget(wrapped('선택한 변경을 저장할까요?', 'section'))
         metrics = QHBoxLayout()
@@ -123,10 +108,22 @@ class SaveConfirmationDialog(QDialog):
         metrics.addWidget(self.tag_count)
         layout.addLayout(metrics)
         location_row = QHBoxLayout()
-        location_row.addWidget(wrapped('백업 위치', 'section'))
+        location_row.addWidget(wrapped('이번 작업의 백업 위치', 'section'))
         location_row.addStretch()
-        location_row.addWidget(button('변경', self.change, icon='folder-plus'))
+        location_row.addWidget(button('고정 폴더 설정', self.change, icon='folder-plus'))
         layout.addLayout(location_row)
+        self.local = QRadioButton('원본 파일 옆에 저장')
+        self.fixed = QRadioButton('지정한 고정 폴더에 저장')
+        self.modes = QButtonGroup(self)
+        for radio in (self.local, self.fixed):
+            self.modes.addButton(radio)
+            layout.addWidget(radio)
+        self.local.setChecked(True)
+        self.local.toggled.connect(lambda checked: self.refresh() if checked else None)
+        self.fixed.toggled.connect(lambda checked: self.refresh() if checked else None)
+        self.fixed_status = wrapped('', 'muted')
+        self.fixed_status.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(self.fixed_status)
         self.location = QTextBrowser()
         self.location.setMaximumHeight(110)
         self.location.setMinimumHeight(65)
@@ -142,32 +139,51 @@ class SaveConfirmationDialog(QDialog):
         layout.addWidget(self.feedback)
         row = QHBoxLayout()
         row.addWidget(button('취소', self.reject))
-        row.addWidget(button('백업 및 저장', self.confirm, primary=True))
+        self.save_button = button('백업 및 저장', self.confirm, primary=True)
+        row.addWidget(self.save_button)
         layout.addLayout(row)
         self.refresh()
 
-    def refresh(self):
+    def current_settings(self):
         import main as m
+        return dict(m.load_settings(), backup_mode='fixed' if self.fixed.isChecked() else 'local')
+
+    def refresh(self):
+        settings = self.current_settings()
         try:
-            settings = m.load_settings()
+            backup_policy.validate_settings(dict(settings, backup_mode='fixed'), self.modifications)
+        except (OSError, ValueError) as exc:
+            # If an already-selected folder disappears, keep the choice and block saving.
+            self.fixed.setEnabled(self.fixed.isChecked())
+            self.fixed_status.setText(str(exc))
+        else:
+            self.fixed.setEnabled(True)
+            self.fixed_status.setText(settings['backup_folder'])
+        try:
+            backup_policy.validate_settings(settings, self.modifications)
             locations = list(dict.fromkeys(str(backup_policy.backup_directory(path, settings)) for path in self.modifications))
             self.location.setPlainText('\n'.join(locations))
             self.feedback.clear()
+            self.save_button.setEnabled(True)
         except (OSError, ValueError) as exc:
             self.location.setPlainText('백업 위치 설정을 확인해 주세요.')
             self.feedback.setText(str(exc))
+            self.save_button.setEnabled(False)
 
     def change(self):
         if BackupSettingsDialog(self, self.modifications).exec() == QDialog.DialogCode.Accepted:
             self.refresh()
 
     def confirm(self):
-        import main as m
+        settings = self.current_settings()
         try:
-            backup_policy.validate_settings(m.load_settings(), self.modifications)
+            backup_policy.validate_settings(settings, self.modifications)
+            for path in self.modifications:
+                backup_policy.backup_directory(path, settings)
         except (OSError, ValueError) as exc:
             self.feedback.setText(str(exc))
             return
+        self.selected_settings = settings
         self.accept()
 
 
@@ -224,22 +240,54 @@ Idle_loop는 같은 의미로 처리하지 않습니다.</p>
 
 
 class RulesDialog(QDialog):
-    def __init__(self, parent):
+    def __init__(self, parent, topic=None):
         super().__init__(parent)
-        self.setWindowTitle('Aseprite Tag Tools · 검수 규칙 도움말')
-        fit_window(self, 760, 720)
+        self.setWindowTitle('도움말')
+        fit_window(self, 740, 660)
         layout = QVBoxLayout(self)
+        self.pages = QStackedWidget()
+        home = QWidget()
+        home_layout = QVBoxLayout(home)
+        home_layout.addWidget(wrapped('무엇을 알고 싶으신가요?', 'title'))
+        from ui_help import HELP_TOPICS, HelpContent
+        self.topic_buttons = []
+        for index, title in enumerate(HELP_TOPICS):
+            action = button(title, lambda checked=False, i=index: self.show_topic(i), icon='chevron-right')
+            home_layout.addWidget(action)
+            self.topic_buttons.append(action)
+        home_layout.addStretch()
+        self.pages.addWidget(home)
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
-        from ui_help import HelpContent
-        self.content = HelpContent()
-        self.scroll.setWidget(self.content)
-        layout.addWidget(self.scroll, 1)
-        technical = QTextBrowser()
-        technical.setHtml(RULES_HTML)
-        technical.setMinimumHeight(150)
-        technical.setMaximumHeight(240)
-        self.details = DetailsDisclosure('검수 순서·알고리즘 등 기술 상세', technical)
-        self.content.layout().addWidget(self.details)
+        self.pages.addWidget(self.scroll)
+        layout.addWidget(self.pages, 1)
+        footer = QHBoxLayout()
+        self.back_button = button('도움말 목록', self.show_home, icon='book-open')
+        footer.addWidget(self.back_button)
+        footer.addStretch()
         self.close_button = button('닫기', self.accept)
-        layout.addWidget(self.close_button)
+        footer.addWidget(self.close_button)
+        layout.addLayout(footer)
+        self.show_home()
+        if topic is not None:
+            self.show_topic(topic)
+
+    def show_home(self):
+        self.pages.setCurrentIndex(0)
+        self.back_button.hide()
+        self.topic_buttons[0].setFocus()
+
+    def show_topic(self, index):
+        from ui_help import HelpContent
+        self.content = HelpContent(index)
+        self.details = None
+        if index == 0:
+            technical = wrapped(RULES_HTML)
+            technical.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            self.details = DetailsDisclosure('검수 순서·알고리즘 등 기술 상세', technical)
+            self.content.layout().addWidget(self.details)
+        self.scroll.setWidget(self.content)
+        self.pages.setCurrentIndex(1)
+        self.scroll.verticalScrollBar().setValue(0)
+        self.back_button.show()
+        self.back_button.setFocus()

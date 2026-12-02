@@ -1081,7 +1081,9 @@ class ReportDialog(QDialog):
             return
 
         from ui_feedback import SaveConfirmationDialog
-        if SaveConfirmationDialog(self, self.modifications_to_apply).exec() == QDialog.DialogCode.Accepted:
+        confirmation = SaveConfirmationDialog(self, self.modifications_to_apply)
+        if confirmation.exec() == QDialog.DialogCode.Accepted:
+            self.backup_settings = confirmation.selected_settings
             self.accept()
 
 class DropListWidget(QListWidget):
@@ -1090,24 +1092,44 @@ class DropListWidget(QListWidget):
     def __init__(self):
         super().__init__()
         self.setAcceptDrops(True)
+        self.viewport().setAcceptDrops(True)
+        self.drag_active = False
         self.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
+
+    def set_drag_active(self, active):
+        self.drag_active = active
+        if hasattr(self, 'empty_hint'):
+            self.empty_hint.setStyleSheet('background: #302743; border: 1px dashed #C5B6FF;' if active else '')
+        self.viewport().update()
 
     def dragEnterEvent(self, event):
         if event.mimeData().hasUrls():
-            event.accept()
+            self.set_drag_active(True)
+            event.acceptProposedAction()
         else:
             event.ignore()
 
     def dragMoveEvent(self, event):
         if event.mimeData().hasUrls():
-            event.accept()
+            event.acceptProposedAction()
         else:
             event.ignore()
 
+    def dragLeaveEvent(self, event):
+        self.set_drag_active(False)
+        super().dragLeaveEvent(event)
+
     def dropEvent(self, event):
+        self.set_drag_active(False)
         files = collect_input_files(url.toLocalFile() for url in event.mimeData().urls())
         if files:
             self.files_dropped.emit(files)
+            event.acceptProposedAction()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, 'empty_hint'):
+            self.empty_hint.setGeometry(self.viewport().rect())
 
 class MainWindow(QMainWindow):
     def __init__(self):
@@ -1148,6 +1170,10 @@ class MainWindow(QMainWindow):
             except OSError as exc:
                 self.log_box.append(f"소개 확인 상태를 저장하지 못했습니다: {exc}")
 
+    def show_help(self):
+        from ui_feedback import RulesDialog
+        RulesDialog(self).exec()
+
     def choose_files(self):
         files, _ = QFileDialog.getOpenFileNames(self, "작업 파일 추가", "", "Aseprite (*.ase *.aseprite)")
         self.add_files(collect_input_files(files))
@@ -1165,11 +1191,16 @@ class MainWindow(QMainWindow):
         self.btn_split.setEnabled(selected > 0)
         self.btn_split.setText(f"애니메이션 파일 분할 · 선택 {selected}개")
         self.empty_hint.setVisible(total == 0)
+        self.remove_files_button.setEnabled(selected > 0)
 
     def toggle_replace(self):
         from ui_theme import line_icon
-        self.content_scroll.setVisible(not self.content_scroll.isVisible())
-        self.replace_toggle.setIcon(line_icon("chevron-down" if self.content_scroll.isVisible() else "chevron-right"))
+        expanded = self.replace_panel.isHidden()
+        self.replace_panel.setVisible(expanded)
+        self.replace_toggle.setIcon(line_icon("chevron-down" if expanded else "chevron-right"))
+        if expanded:
+            QTimer.singleShot(0, lambda: self.workspace_scroll.ensureWidgetVisible(self.replace_panel, 0, 8)
+                              if not self.replace_panel.isHidden() else None)
 
     def toggle_log(self):
         from ui_theme import line_icon
@@ -1195,15 +1226,10 @@ class MainWindow(QMainWindow):
         self.recent_status.style().polish(self.recent_status)
 
     def update_replace_preview(self, *args):
-        if not hasattr(self, "replace_example"):
+        if not hasattr(self, "replace_preview"):
             return
         pairs = self.get_replace_pairs()
         self.replace_toggle.setText(f"태그 단어 바꾸기 · {len(pairs)}개")
-        text = self.replace_example.text()
-        for source, target in pairs:
-            text = text.replace(source, target)
-        result = format_tag_name_details(text, self.custom_dict)["name"]
-        self.replace_result.setText(result)
         seen = set()
         notices = []
         for row in range(self.replace_table.rowCount()):
@@ -1231,9 +1257,9 @@ class MainWindow(QMainWindow):
             save_settings(self.settings)
             self.log_box.append("Aseprite 경로가 저장되었습니다.")
 
-    def open_dict_editor(self):
+    def open_dict_editor(self, parent=None):
         from ui_workspace import DictionaryDialog
-        dialog = DictionaryDialog(self, self.custom_dict)
+        dialog = DictionaryDialog(parent or self, self.custom_dict)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.custom_dict = load_dictionary()
             self.settings = load_settings()
@@ -1359,15 +1385,15 @@ class MainWindow(QMainWindow):
 
         dialog = ReportDialog(self, analysis_data, self.custom_dict, pairs, entries, self.analysis_failures)
         if dialog.exec() == QDialog.DialogCode.Accepted:
-            self.apply_modifications(dialog.modifications_to_apply)
+            self.apply_modifications(dialog.modifications_to_apply, dialog.backup_settings)
         else:
             self.log_box.append("작업이 취소되었습니다.")
 
-    def apply_modifications(self, mods):
+    def apply_modifications(self, mods, backup_settings=None):
         self.set_work_status(f"백업 및 저장 검증 중 · {len(mods)}개 파일")
         self.log_box.append("파일 수정 및 저장 중...")
         self.setEnabled(False)
-        self.apply_thread = ApplyThread(mods, self.aseprite_path)
+        self.apply_thread = ApplyThread(mods, self.aseprite_path, backup_settings)
         self.apply_thread.log_signal.connect(self.log_box.append)
         self.apply_thread.error_signal.connect(lambda e: self.log_box.append(f"<font color='red'>{e}</font>"))
         self.apply_thread.finished_signal.connect(self.on_apply_finished)
@@ -1387,6 +1413,8 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "완료", message)
 
 if __name__ == '__main__':
+    from native_caption import set_source_taskbar_identity
+    set_source_taskbar_identity()
     app = QApplication(sys.argv)
     window = MainWindow()
     window.show()

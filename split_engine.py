@@ -62,18 +62,25 @@ def validate_tags(frame_count, tags):
     if not tags:
         raise SplitFailure("no_tags", "The file has no animation tags")
     previous = 0
+    prior_tag = None
     for index, tag in enumerate(tags, 1):
         first, last = tag.get("first"), tag.get("last")
         context = dict(tag_index=index, tag_name=tag.get("name"), frame_range=[first, last])
         if type(first) is not int or type(last) is not int or not 1 <= first <= last <= frame_count:
             raise SplitFailure("unsupported_structure", "Invalid tag frame range", **context)
         if first <= previous:
-            raise SplitFailure("unsupported_structure", "Tags overlap or are not in frame order", **context)
+            reason = "tag_overlap" if last >= prior_tag["first"] else "tag_order"
+            raise SplitFailure("unsupported_structure", "Tags overlap or are not in frame order",
+                               reason=reason, previous_tag=prior_tag.get("name"),
+                               previous_range=[prior_tag["first"], previous], **context)
         if first != previous + 1:
-            raise SplitFailure("unsupported_structure", "Frames outside tags are not supported", **context)
+            raise SplitFailure("unsupported_structure", "Frames outside tags are not supported",
+                               missing_range=[previous + 1, first - 1], **context)
         previous = last
+        prior_tag = tag
     if previous != frame_count:
-        raise SplitFailure("unsupported_structure", "Trailing frames outside tags are not supported")
+        raise SplitFailure("unsupported_structure", "Trailing frames outside tags are not supported",
+                           missing_range=[previous + 1, frame_count])
 
 
 def manual_ranges(tag_count, boundaries):
@@ -220,7 +227,7 @@ def read_binary_manifest(path):
         if len(data) < 128 or u16(4) != 0xA5E0 or u32(0) != len(data):
             raise ValueError("Invalid Aseprite header")
         if u16(12) != 32:
-            raise SplitFailure("unsupported_structure", "Only 32-bit RGBA files are supported")
+            raise SplitFailure("unsupported_structure", "Only 32-bit RGBA files are supported", depth=u16(12))
         if u32(14) & ~1 or any(data[44:128]):
             raise SplitFailure("unsupported_structure", "Unverified header flags or extensions")
         pos = 128
@@ -248,7 +255,7 @@ def read_binary_manifest(path):
                         raise SplitFailure("unsupported_structure", "Linked or tilemap Cel is unsupported",
                                            cel_type=cel_type, frame=len(frames) + 1, layer=layer)
                     if any(payload[11:16]):
-                        raise SplitFailure("unsupported_structure", "Unverified Cel extensions")
+                        raise SplitFailure("unsupported_structure", "Unverified Cel extensions", frame=len(frames)+1, layer=layer)
                     w, h = struct.unpack_from("<HH", payload, 16)
                     expected = w * h * 4
                     if cel_type == 2:
@@ -265,11 +272,15 @@ def read_binary_manifest(path):
                 elif kind == 0x2004:
                     flags, layer_type, level = struct.unpack_from("<HHH", payload)
                     if layer_type != 0 or level or flags & ~31:
-                        raise SplitFailure("unsupported_structure", "Group, reference or special layer is unsupported")
+                        name_length = int.from_bytes(payload[16:18], "little")
+                        name = payload[18:18+name_length].decode("utf-8", "replace")
+                        raise SplitFailure("unsupported_structure", "Group, reference or special layer is unsupported",
+                                           layer_name=name, layer_type=layer_type, layer_level=level, layer_flags=flags,
+                                           frame=len(frames)+1)
                     static["layers"].append(hashlib.sha256(payload).hexdigest())
                 elif kind in (0x0004, 0x2019):
                     if frames:
-                        raise SplitFailure("unsupported_structure", "Animated palettes are unsupported")
+                        raise SplitFailure("unsupported_structure", "Animated palettes are unsupported", frame=len(frames)+1)
                     palettes[kind].append(read_palette_chunk(kind, payload))
                 elif kind == 0x2007:
                     static[f"{kind:04x}"].append(hashlib.sha256(payload).hexdigest())
@@ -280,7 +291,7 @@ def read_binary_manifest(path):
                     if flags & ~3:
                         raise SplitFailure("unsupported_structure", "Extended user properties are unsupported")
                 else:
-                    raise SplitFailure("unsupported_structure", "Unverified Aseprite chunk", chunk=f"{kind:04x}")
+                    raise SplitFailure("unsupported_structure", "Unverified Aseprite chunk", chunk=f"{kind:04x}", frame=len(frames)+1)
                 p += length
             if p != pos + size:
                 raise ValueError("Frame chunk coverage mismatch")
@@ -349,7 +360,8 @@ class AsepriteBackend:
 def validate_snapshot(info):
     validate_tags(len(info["frames"]), info["tags"])
     if info["api"] < 41 or info["slices"] or info["tilesets"] or len(info["palettes"]) > 1:
-        raise SplitFailure("unsupported_structure", "Requires API 41+ and no slices, tilesets or multiple palettes")
+        raise SplitFailure("unsupported_structure", "Requires API 41+ and no slices, tilesets or multiple palettes",
+                           api=info["api"], slices=info["slices"], tilesets=info["tilesets"], palettes=len(info["palettes"]))
     if any(layer.get("group") or layer.get("tilemap") for layer in info["layers"]):
         raise SplitFailure("unsupported_structure", "Only flat image layers are supported")
     if info["frames"] != [f["duration"] for f in info["binary"]["frames"]]:

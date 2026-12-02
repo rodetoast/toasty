@@ -27,7 +27,7 @@ class IdentityTests(unittest.TestCase):
         self.assertEqual(m.APP_VERSION, '0.4.0')
         self.assertEqual(self.window.windowTitle(), 'Aseprite Tag Tools v0.4.0')
         self.assertIn(m.APP_NAME, m.format_about_message())
-        self.assertEqual(QApplication.applicationDisplayName(), m.APP_NAME)
+        self.assertNotEqual(QApplication.applicationDisplayName(), m.APP_NAME)
         self.assertEqual(Path(m.SETTINGS_FILE_PATH).name, 'settings.json')
         self.assertEqual(Path(m.DICT_FILE_PATH).name, 'custom_dictionary.json')
         self.assertEqual(list(self.root.iterdir()), [])
@@ -94,16 +94,16 @@ class IdentityTests(unittest.TestCase):
         dialog.close()
 
     def test_help_examples_and_collapsible_technical_details(self):
-        dialog = RulesDialog(self.window)
+        dialog = RulesDialog(self.window, topic=0)
         basic = dialog.content.plain_text()
         for example in ('attack_end','Attack_End','Attck_Start','Attack_Start',
-                        'Idle(Loop)','원본','분할'):
+                        'Idle(Loop)','원본'):
             self.assertIn(example,basic)
         self.assertNotIn('fuzzy ratio',basic)
         self.assertTrue(dialog.details.content.isHidden())
         dialog.details.toggle.click()
         self.assertFalse(dialog.details.content.isHidden())
-        self.assertIn('fuzzy ratio 85',dialog.details.content.toPlainText())
+        self.assertIn('fuzzy ratio 85',dialog.details.content.text())
         dialog.details.toggle.click()
         self.assertTrue(dialog.details.content.isHidden())
         dialog.reject()
@@ -124,12 +124,10 @@ class IdentityTests(unittest.TestCase):
         dialog = SettingsDialog(self.window)
         dialog.show()
         fixtures.APP.processEvents()
-        self.assertLessEqual(dialog.height(),480)
+        self.assertLessEqual(dialog.height(),550)
         self.assertTrue(dialog.save_button.isVisible())
         self.assertTrue(dialog.cancel_button.isVisible())
-        self.assertTrue(dialog.backup.details.content.isHidden())
-        dialog.backup.details.toggle.click()
-        self.assertFalse(dialog.backup.details.content.isHidden())
+        self.assertFalse(hasattr(dialog.backup, 'mode'))
         dialog.reject()
 
 

@@ -160,7 +160,7 @@ class RefreshTests(unittest.TestCase):
 
     def test_compact_workspace_keeps_actions_visible_when_panels_open(self):
         self.window.show()
-        self.window.content_scroll.show()
+        self.window.replace_panel.show()
         self.window.log_box.show()
         self.window.resize(520, 480)
         APP.processEvents()
@@ -185,8 +185,8 @@ class RefreshTests(unittest.TestCase):
         self.window.add_replace_row()
         self.window.replace_table.item(1, 0).setText("Run")
         self.window.replace_table.item(1, 1).setText("Idle")
-        self.window.replace_example.setText("Dash_End")
-        self.assertEqual("Idle_End", self.window.replace_result.text())
+        self.assertFalse(hasattr(self.window, "replace_example"))
+        self.assertIn("연쇄 치환", self.window.replace_preview.text())
         self.assertEqual(self.window.get_replace_pairs(), [("Dash", "Run"), ("Run", "Idle")])
 
     def test_settings_cancel_and_host_probe_worker(self):

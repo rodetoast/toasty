@@ -7,8 +7,9 @@ from PyQt6.QtCore import Qt, QThread, QUrl, pyqtSignal
 from PyQt6.QtGui import QDesktopServices, QColor, QPainter, QPen
 from PyQt6.QtWidgets import (QDialog, QHBoxLayout, QHeaderView, QLabel, QMessageBox,
                              QPushButton, QRadioButton, QTableWidget, QTableWidgetItem,
-                             QTabWidget, QTextEdit, QVBoxLayout, QWidget, QStyledItemDelegate, QScrollArea, QSpinBox)
+                             QTabWidget, QTextEdit, QVBoxLayout, QWidget, QStyledItemDelegate, QSpinBox)
 from ui_theme import apply_theme, button, line_icon
+from split_diagnostics import inspection_reason
 
 import split_engine as engine
 
@@ -42,6 +43,10 @@ def format_result(result):
             lines.append(f"임시 폴더 정리 경고: {result.details['cleanup_warning']}")
             lines.append(result.details.get("staging_path", ""))
     else:
+        reason = inspection_reason(result)
+        if reason:
+            lines.append(reason)
+            lines.append("검사 상세")
         if result.message:
             lines.append(result.message)
         details = result.details
@@ -140,11 +145,8 @@ class SplitDialog(QDialog):
         self._tag_file_index = None
         self._file_boundaries = {}
         outer = QVBoxLayout(self)
-        self.content_scroll = QScrollArea()
-        self.content_scroll.setWidgetResizable(True)
         content = QWidget()
-        self.content_scroll.setWidget(content)
-        outer.addWidget(self.content_scroll, 1)
+        outer.addWidget(content, 1)
         layout = QVBoxLayout(content)
         layout.setContentsMargins(0, 0, 0, 0)
         self.file_table = QTableWidget(len(self.files), 5)
@@ -218,6 +220,7 @@ class SplitDialog(QDialog):
         plan_widget = QWidget()
         plan_layout = QVBoxLayout(plan_widget)
         self.plan_status = QLabel("읽기 전용 검사 대기")
+        self.plan_status.setTextFormat(Qt.TextFormat.PlainText)
         self.plan_status.setWordWrap(True)
         plan_layout.addWidget(self.plan_status)
         self.plan_table = QTableWidget(0, 4)
@@ -297,6 +300,7 @@ class SplitDialog(QDialog):
             self.results[index] = result
             self.log_signal.emit(f"{Path(result.source).name}: {STATUS_LABELS.get(result.status, result.status)}")
         self.file_table.item(index, 2).setText(STATUS_LABELS.get(result.status, result.status))
+        self.file_table.item(index, 2).setToolTip(inspection_reason(result))
         self._render_results()
         if index == self.current_index():
             self._select_file()
@@ -374,8 +378,12 @@ class SplitDialog(QDialog):
             return
         if record.status != "ready":
             self.preview_text.setPlainText(format_result(record))
-            self.plan_status.setText(STATUS_LABELS.get(record.status, record.status) + (" · " + record.message if record.message else ""))
+            self.plan_status.setText(inspection_reason(record) or STATUS_LABELS.get(record.status, record.status))
+            self.detail_toggle.setText("검사 상세")
+            self.plan_table.hide()
         else:
+            self.detail_toggle.setText("상세 태그 목록")
+            self.plan_table.show()
             try:
                 plan = engine.preview_plan(record.source, record.details["tags"], record.details["frame_count"],
                                            mode="manual" if self.manual_radio.isChecked() else "auto",

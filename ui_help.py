@@ -89,16 +89,26 @@ class RuleCard(QFrame):
         layout.addWidget(text(explanation,'muted'))
 
 
+HELP_TOPICS = ('태그 검수 규칙', '단어 바꾸기와 사전', '애니메이션 파일 분할')
+
+
 class HelpContent(QWidget):
-    def __init__(self):
+    def __init__(self, topic):
         super().__init__()
         self.setStyleSheet(HELP_STYLE)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4,4,12,8)
         layout.setSpacing(14)
+        layout.setAlignment(Qt.AlignmentFlag.AlignTop)
+        self.cards = []
+        if topic == 1:
+            self.replacement(layout)
+            return
+        if topic == 2:
+            self.splitting(layout)
+            return
         layout.addWidget(text('태그 이름은 왜 통일해야 하나요?','title'))
         layout.addWidget(text('회사에서 사용하는 애니메이션 이름을 일관되게 관리하고, 오타와 잘못된 반복 설정으로 인한 작업 실수를 줄입니다. 분석만으로 파일이 바뀌지는 않습니다.','muted'))
-        self.cards = []
         for example in RULE_EXAMPLES:
             card = RuleCard(*example)
             self.cards.append(card)
@@ -123,16 +133,24 @@ class HelpContent(QWidget):
         layout.addWidget(text('같은 항목에 스펠링 제안이나 충돌이 함께 있으면 기본 선택되지 않거나 적용이 차단됩니다. 정상 단어 등록은 확인 후 저장·재검수하며, 이번 검수 무시는 현재 리포트에만 적용됩니다.','muted'))
         layout.addWidget(text('선택한 변경만 백업 검증 후 원본에 저장합니다.','success'))
         layout.addWidget(text('백업을 확인할 수 없는 파일은 저장하지 않습니다. 저장 후 태그를 다시 확인합니다.','muted'))
-        replace = RuleCard('04','특정 단어를 한 번에 바꾸기','Dash_Start','Run_Start',
+
+    def replacement(self, layout):
+        replace = RuleCard('01','특정 단어를 한 번에 바꾸기','Dash_Start','Run_Start',
             '태그 단어 바꾸기에 Dash / Run을 지정하세요. 현재 작업에서 대소문자를 구분하고 단어 일부도 바꿉니다. 입력한 순서대로 적용한 뒤 이름을 정리합니다.')
         self.cards.append(replace)
         layout.addWidget(replace)
+        layout.addWidget(text('태그 단어 사전','section'))
+        layout.addWidget(text('환경 설정에서 정상 단어와 등록된 오타 규칙을 관리합니다. 실제 변경 제안은 검수 리포트에서 확인하세요.','muted'))
+
+    def splitting(self, layout):
         layout.addWidget(text('원하는 태그 경계에서 파일 분할','section'))
         layout.addWidget(text('파일 용량과 관계없이 지원되는 파일을 원하는 개수 또는 태그 경계에서 나눕니다. 태그 중간은 자르지 않으며, 원본을 유지하고 별도 _split 폴더에 저장합니다.','muted'))
         # Reuse the existing synthetic graph, not the split engine or resource files.
         from ui_workspace import IntroductionDiagram
         diagram = IntroductionDiagram(split_only=True)
         layout.addWidget(diagram)
+        layout.addWidget(text('자동 분할은 출력 개수를, 직접 분할은 나눌 태그 뒤를 선택합니다. 현재 분할할 수 없는 구조는 파일을 선택해 이유를 확인하세요.','muted'))
 
     def plain_text(self):
-        return '\n'.join(label.text() for label in self.findChildren(QLabel))
+        return '\n'.join(label.text() for label in self.findChildren(QLabel)
+                         if label.textFormat() == Qt.TextFormat.PlainText)

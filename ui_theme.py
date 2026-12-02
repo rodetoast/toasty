@@ -5,7 +5,7 @@ from pathlib import Path
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor, QFont, QFontDatabase, QPalette, QIcon, QPixmap, QPainter
 from PyQt6.QtSvg import QSvgRenderer
-from PyQt6.QtWidgets import QApplication, QPushButton, QStyle
+from PyQt6.QtWidgets import QApplication, QPushButton, QStyle, QProxyStyle
 
 STYLE = """
 QWidget { color: #F5F3FF; font-size: 13px; }
@@ -69,6 +69,13 @@ QSplitter::handle { background: #393E51; }
 ASSETS = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)) / "assets"
 
 
+class WorkspaceStyle(QProxyStyle):
+    def styleHint(self, hint, option=None, widget=None, returnData=None):
+        if hint == QStyle.StyleHint.SH_ScrollBar_Transient:
+            return 0
+        return super().styleHint(hint, option, widget, returnData)
+
+
 def indicator_styles():
     paths = {name: (ASSETS / "indicators" / (name + ".svg")).as_posix()
              for name in ("checked", "partial", "blocked")}
@@ -103,9 +110,10 @@ def apply_theme(app=None):
     app = app or QApplication.instance()
     if not app or app.property("southpaw_theme"):
         return
-    app.setApplicationDisplayName("Aseprite Tag Tools")
+    # An empty display suffix avoids Qt repeating the product name on native captions.
+    app.setApplicationDisplayName("")
     app.setWindowIcon(QIcon(str(ASSETS / "product" / "aseprite-tag-tools.ico")))
-    app.setStyle("Fusion")
+    app.setStyle(WorkspaceStyle("Fusion"))
     palette = QPalette()
     for role, value in ((QPalette.ColorRole.Window, "#151822"),
                         (QPalette.ColorRole.Base, "#202432"),
