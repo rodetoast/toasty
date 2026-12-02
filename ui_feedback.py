@@ -2,7 +2,7 @@
 import os
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (QWidget, QDialog, QVBoxLayout, QHBoxLayout, QLabel,
-    QComboBox, QLineEdit, QFileDialog, QMessageBox, QTextBrowser, QToolButton)
+    QComboBox, QLineEdit, QFileDialog, QMessageBox, QTextBrowser, QToolButton, QScrollArea)
 from ui_theme import button, fit_window
 import backup_policy
 
@@ -229,13 +229,17 @@ class RulesDialog(QDialog):
         self.setWindowTitle('Aseprite Tag Tools · 검수 규칙 도움말')
         fit_window(self, 760, 720)
         layout = QVBoxLayout(self)
-        self.browser = QTextBrowser()
-        self.browser.setHtml(BASIC_RULES_HTML)
-        layout.addWidget(self.browser, 1)
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        from ui_help import HelpContent
+        self.content = HelpContent()
+        self.scroll.setWidget(self.content)
+        layout.addWidget(self.scroll, 1)
         technical = QTextBrowser()
         technical.setHtml(RULES_HTML)
         technical.setMinimumHeight(150)
         technical.setMaximumHeight(240)
         self.details = DetailsDisclosure('검수 순서·알고리즘 등 기술 상세', technical)
-        layout.addWidget(self.details)
-        layout.addWidget(button('닫기', self.accept))
+        self.content.layout().addWidget(self.details)
+        self.close_button = button('닫기', self.accept)
+        layout.addWidget(self.close_button)

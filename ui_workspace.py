@@ -466,14 +466,17 @@ class SettingsDialog(QDialog):
 
 class IntroductionDiagram(QWidget):
     """Synthetic workflow illustration; no files or resources are processed."""
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, *, split_only=False):
         super().__init__(parent)
-        self.setMinimumSize(290, 410)
+        self.split_only = split_only
+        self.setMinimumSize(290, 165 if split_only else 410)
         self.setAccessibleName("검수 전후 태그 비교, 선택 적용과 백업, 태그 경계 분할 합성 예시")
 
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if self.split_only:
+            painter.translate(0,-245)
         width = self.width()
         gap = 30
         half = (width - gap) / 2
@@ -492,19 +495,21 @@ class IntroductionDiagram(QWidget):
 
         left = QRectF(1, 1, half - 1, 205)
         right = QRectF(half + gap, 1, half - 1, 205)
-        box(left)
-        box(right)
-        text(QRectF(0, 6, half, 26), "검수 전", "#B7B9CB", QFont.Weight.DemiBold)
-        text(QRectF(half + gap, 6, half, 26), "변경 제안", "#B7B9CB", QFont.Weight.DemiBold)
-        for row, (before, after) in enumerate((("idle", "Idle"), ("Attck", "Attack"), ("walk_start", "Walk_Start"),
+        if not self.split_only:
+            box(left)
+            box(right)
+            text(QRectF(0, 6, half, 26), "검수 전", "#B7B9CB", QFont.Weight.DemiBold)
+            text(QRectF(half + gap, 6, half, 26), "변경 제안", "#B7B9CB", QFont.Weight.DemiBold)
+        for row, (before, after) in enumerate(() if self.split_only else (("idle", "Idle"), ("Attck", "Attack"), ("walk_start", "Walk_Start"),
                                              ("Idle_(Loop) · Repeat 0", "Idle_(Loop) · Repeat 1"))):
             y = 39 + row * 39
             text(QRectF(12, y, half - 24, 30), before)
             target = QRectF(half + gap + 9, y, half - 18, 30)
             box(target, "#302743")
             text(target, "✓  " + after, "#C5B6FF")
-        text(QRectF(half, 64, gap, 40), "→", "#C5B6FF")
-        text(QRectF(0, 210, width, 32), "선택한 변경 → 백업 성공 → 원본 저장", "#B7B9CB")
+        if not self.split_only:
+            text(QRectF(half, 64, gap, 40), "→", "#C5B6FF")
+            text(QRectF(0, 210, width, 32), "선택한 변경 → 백업 성공 → 원본 저장", "#B7B9CB")
         text(QRectF(0, 253, width, 28), "태그 경계에서 분할", weight=QFont.Weight.DemiBold)
         for index, name in enumerate(("Idle", "Walk", "Attack", "End")):
             rect = QRectF(index * width / 4 + 2, 286, width / 4 - 4, 38)
@@ -531,7 +536,18 @@ class IntroductionDialog(QDialog):
         layout.addWidget(label("애니메이션 태그를 검수하고, 원하는 태그 사이에서 파일을 나누세요.", "muted"))
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        scroll.setWidget(IntroductionDiagram())
+        content = QWidget()
+        explanation = QVBoxLayout(content)
+        explanation.setContentsMargins(0,0,8,0)
+        explanation.addWidget(IntroductionDiagram())
+        for title, purpose in (
+                ('이름 형식 통일','함께 쓰는 애니메이션 이름을 알아보기 쉽게 맞춥니다. idle → Idle'),
+                ('등록된 오타 교정','잘못 입력한 단어를 찾되 정상 단어는 보호합니다. Attck → Attack'),
+                ('반복 설정 확인','회사 (Loop) 규칙에 맞춰 Repeat 1을 제안합니다. 의도한 설정인지 검토하세요.')):
+            explanation.addWidget(label(title,'section'))
+            explanation.addWidget(label(purpose,'muted'))
+        explanation.addWidget(label('확실하지 않은 스펠링 제안은 기본 미선택 · 이름 충돌은 적용 불가','warning'))
+        scroll.setWidget(content)
         layout.addWidget(scroll, 1)
         layout.addWidget(label("① 파일 추가 → ② 검수 결과 확인 → ③ 원하는 변경만 선택해 저장\n저장 전 백업합니다. 분할은 원본을 유지하고 별도 파일을 만듭니다.", "muted"))
         from ui_feedback import RulesDialog

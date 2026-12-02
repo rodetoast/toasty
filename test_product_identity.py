@@ -95,8 +95,8 @@ class IdentityTests(unittest.TestCase):
 
     def test_help_examples_and_collapsible_technical_details(self):
         dialog = RulesDialog(self.window)
-        basic = dialog.browser.toPlainText()
-        for example in ('idle → Idle','attack_end → Attack_End','Attck → Attack','Atack → Attack',
+        basic = dialog.content.plain_text()
+        for example in ('attack_end','Attack_End','Attck_Start','Attack_Start',
                         'Idle(Loop)','원본','분할'):
             self.assertIn(example,basic)
         self.assertNotIn('fuzzy ratio',basic)
