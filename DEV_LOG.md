@@ -59,3 +59,15 @@ DWM 다크 캡션을 추가했다. [전체 결정/검증/미검증](docs/USER_FE
 직접4개 분할과 동명 파일 고정 백업/저장 재검증, 원본 SHA 불변, native 창9종 DWM 조회 확인.
 기존 교정 정책은 변경하지 않았다. 의심 단어/연결 표기/Loop 확대 결정, 실제 네트워크 ACL·
 독립 PC 수동 시각 검수·패키지 검증은 미완료. 제품 버전/명칭/아이콘·운영 EXE/ZIP은 유지.
+
+### 확정 제품명·아이콘 및 최종 UX
+
+후속 사용자 승인으로 표시명 Aseprite Tag Tools와 최종 PNG를 적용했다(구현8c8c85a).
+원본 바이트/투명도를 보존하고 ICO9해상도·런처PNG로 변환, 앱/다이얼로그 기본 아이콘 및
+향후 EXE spec 연결. app_id/tag-master·EXE명·기존 사용자 경로/교정/자유 분할/백업 계약 유지.
+직접 모드 개수 행 숨김, 설정 공백, 저장 확인 정보 구분, 예시 도움말/소개와 접는 기술 상세 개선.
+[상세 검증/미검증](docs/PRODUCT_IDENTITY_IMPLEMENTATION.md),
+[Qt 화면 및 자연 크기 아이콘](docs/ui-reviews/product-identity-20261202/README.md).
+관련64개 및 신규8개100/200%, 안정성/오타/문법 통과, Windows 창9종 실제 큰/작은 아이콘
+핸들·DWM 확인. worktree 배치 실행은 자체 venv 생성 실패; 기존 UI_TEST의 공유 venv로
+의존성/main import 검증했다. 운영 제품/버전/빌드/ZIP/카탈로그는 변경하지 않았다.

@@ -1,6 +1,6 @@
 ## 지속적인 개발·기획 기록 (2026-11-17)
 
-프로젝트: **AsepriteTagMaster** — Aseprite 태그 검수·일괄 수정.
+프로젝트: **Aseprite Tag Tools** — Aseprite 태그 검수·일괄 수정. 이전 표시명 AsepriteTagMaster, app_id `tag-master`와 `AsepriteTagMaster.exe` 유지.
 
 새 세션은 이 지침과 아래 문서를 읽고 `git status`, branch/HEAD/remote를 확인한다. 문서에 근거 날짜·커밋·실제 배포 버전을 구분하고, 충돌하는 과거 기록을 현재 상태로 간주하지 않는다.
 

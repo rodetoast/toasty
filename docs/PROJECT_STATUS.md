@@ -1,10 +1,10 @@
-# AsepriteTagMaster 개발 현황
+# Aseprite Tag Tools 개발 현황
 
-확인일 2026-12-02 · 기본 브랜치 `main` · [UI 개발 브랜치](https://github.com/rodetoast/toasty/tree/codex/tagmaster-ui-refresh-20261201) · [피드백 구현 7a61ed2](https://github.com/rodetoast/toasty/commit/7a61ed2fb4c770a94f42c2246b1dfb0715b281d8)
+확인일 2026-12-02 · 기본 브랜치 `main` · [UI 개발 브랜치](https://github.com/rodetoast/toasty/tree/codex/tagmaster-ui-refresh-20261201) · [제품명·아이콘 구현 8c8c85a](https://github.com/rodetoast/toasty/commit/8c8c85ab80359cd5f472e7eea0ba05c9ecb87db9)
 
 애니메이터가 Aseprite 태그 이름과 속성을 규칙에 맞춰 일괄 검수·수정합니다.
 
-- 제품 표시명 **AsepriteTagMaster** · 런처 app_id `tag-master`
+- 개발 제품 표시명 **Aseprite Tag Tools** (이전 AsepriteTagMaster) · 런처 app_id `tag-master`
 - 기술 구성 Python, PyQt6, Aseprite Lua, PyInstaller
 - 구현 기능 파일 일괄 불러오기, 규칙·사전 기반 검수, 변경 미리보기와 개별 적용 선택
 
@@ -56,6 +56,21 @@ staging·기존 출력 거부는 유지합니다. 원본 옆 또는 고정 폴�
 다크 속성을 실제 조회했습니다(완전한 수동 시각 검수 아님). 기본 사전/교정 정책은 그대로이며
 의심 단어·AttackEnd/Attack_End·Loop 인식 확대 여부는 사용자 결정 대기입니다.
 원본 Desktop dirty 작업/기존 실행 앱·운영 배포를 변경하지 않았습니다.
+
+**확정 제품명·아이콘 및 최종 UX (2026-12-02)** 사용자 최종 결정으로 개발 표시명을
+Aseprite Tag Tools로 변경했습니다. 최종 투명 PNG 원본을 그대로 보존하고 9해상도 ICO와
+런처용256px PNG를 변환했습니다. 앱 기본 아이콘과 향후 EXE spec에 연결하며 기존 app_id/
+EXE 파일명/설정·사전·백업 경로/업데이트 계약은 유지합니다. 직접 모드에서 자동 개수 행 숨김,
+설정 공백 축소, 저장 확인의 집계·위치·원본 보호 구분, 예시 중심 소개/도움말과 접는 기술
+상세를 구현했습니다. 교정·사전·분할 엔진·백업 정책은 변경하지 않았습니다.
+[실제 화면](ui-reviews/product-identity-20261202/README.md) ·
+[호환성/검증 기록](PRODUCT_IDENTITY_IMPLEMENTATION.md).
+
+관련64개 통과 후 신규 설정 검사 포함8개를 100%/200%에서 재검증, 기존 안정성·오타·문법
+검사 통과. 실제 Windows 창9종 WM_GETICON 큰/작은 아이콘과 DWM 다크 속성 확인.
+worktree 자체 venv가 없어 run_app.bat --check는 환경 생성에서 실패했으며, 기존 UI_TEST의
+공유 Desktop venv로 동일 의존성/main import 검사를 통과했습니다. 실행 스크립트는 변경하지
+않았습니다. EXE 리소스/Explorer 캐시/실제 작업표시줄 시각·런처 적용은 향후 빌드 승인 후 검증합니다.
 
 **이력** 설계 자료 등록 당시에는 구현 전이었으며, 이후 사용자 승인으로 위 개발 브랜치에서 구현했습니다.
 [담당 GPT 인계 및 화면별 적용 참고](design-references/southpaw-ui-refresh/README.md).
