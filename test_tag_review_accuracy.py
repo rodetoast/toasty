@@ -127,6 +127,21 @@ class ReviewAccuracyTests(unittest.TestCase):
                              {'C:/Example/Training.aseprite':[('Mutantl','Mutant',False)]})
         dialog.close()
 
+    def test_bulk_review_requires_explicit_scope_and_keeps_other_terms(self):
+        dialog = self.report('Colorchange_Start','Colorchange_End','Ultskill')
+        dialog.table.setCurrentCell(0,2)
+        self.assertTrue(dialog.review_same_word.isEnabled())
+        self.assertFalse(dialog.review_same_word.isChecked())
+        self.choose(dialog,'ColorChange')
+        self.assertTrue(dialog.entries[1]['pending'])
+        dialog.review_same_word.setChecked(True)
+        self.choose(dialog,'')
+        self.assertFalse(dialog.entries[1]['pending'])
+        self.assertEqual(dialog.entries[1]['new_name'],'Colorchange_End')
+        self.assertTrue(dialog.entries[2]['pending'])
+        self.assertFalse(dialog.review_same_word.isChecked())
+        dialog.close()
+
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()

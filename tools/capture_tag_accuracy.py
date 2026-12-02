@@ -23,7 +23,7 @@ def capture(output):
         window = m.MainWindow()
         dialog = m.ReportDialog(window,{'C:/Example/Training.aseprite':[
             dict(name=name,repeats=0) for name in ('Backt','Mutantl','Deactive','Colorchange__Idle(Loop)',
-                                                   'Ultskill','npc_02a_hp001','XYZ','Atack_End')]},m.load_dictionary())
+                                                   'Ultskill','npc_02a_hp001','XYZ','Atack_End','Deactive_End')]},m.load_dictionary())
 
         def save(widget,name,size):
             widget.resize(*size)

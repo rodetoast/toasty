@@ -922,6 +922,8 @@ class ReportDialog(QDialog):
         self.review_note = label("", "muted")
         self.review_note.setTextFormat(Qt.TextFormat.PlainText)
         review_layout.addWidget(self.review_note)
+        self.review_same_word = QCheckBox("이번 리포트의 같은 표기에도 적용")
+        review_layout.addWidget(self.review_same_word)
         layout.addWidget(self.review_panel)
         self.review_term.currentIndexChanged.connect(self.sync_review_choices)
         self.review_choice.activated.connect(self.choose_review)
@@ -1081,6 +1083,9 @@ class ReportDialog(QDialog):
         chosen = self.review_choices.get(entry['key'], {}).get(term)
         self.review_choice.setCurrentIndex(max(0, self.review_choice.findData(chosen)))
         self.review_choice.setEnabled(not entry['skipped'])
+        self.review_same_word.setEnabled(not entry['skipped'] and sum(
+            term in e.get('reviews', {}) and not e.get('skipped') for e in self.entries) > 1)
+        self.review_same_word.setChecked(False)
         self.review_skip.setText("건너뛰기 취소" if entry['skipped'] else "이번 태그 건너뛰기")
         self.review_note.setText(info['reason'] + " 이 선택은 저장된 사전이나 오타 규칙을 바꾸지 않습니다.")
 
@@ -1090,11 +1095,15 @@ class ReportDialog(QDialog):
             return
         term = self.review_term.currentData()
         choice = self.review_choice.currentData()
-        decisions = self.review_choices.setdefault(entry['key'], {})
-        if choice is None:
-            decisions.pop(term, None)
-        else:
-            decisions[term] = choice
+        others = self.review_same_word.isEnabled() and self.review_same_word.isChecked()
+        targets = (e for e in self.entries if term in e.get('reviews', {}) and not e.get('skipped')) if others else (entry,)
+        for target in targets:
+            decisions = self.review_choices.setdefault(target['key'], {})
+            if choice is None:
+                decisions.pop(term, None)
+            else:
+                decisions[term] = choice
+        self.review_same_word.setChecked(False)
         self._active_review_term = term
         self.refresh_entries(edited_review=entry['key'])
 
