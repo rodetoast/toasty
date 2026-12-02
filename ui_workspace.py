@@ -101,7 +101,7 @@ def build_workspace(window):
     counts.addStretch()
     counts.addWidget(button("목록에서 제거", window.remove_selected_files, icon=QStyle.StandardPixmap.SP_TrashIcon))
     layout.addLayout(counts)
-    window.replace_toggle = button("사용자 지정 단어 치환 · 0개", window.toggle_replace)
+    window.replace_toggle = button("태그 단어 바꾸기 · 0개", window.toggle_replace)
     window.replace_toggle.setIcon(line_icon("chevron-right"))
     layout.addWidget(window.replace_toggle)
     window.content_scroll = QScrollArea()
@@ -110,6 +110,7 @@ def build_workspace(window):
     window.replace_panel = QWidget()
     rules = QVBoxLayout(window.replace_panel)
     rules.setContentsMargins(0, 0, 0, 0)
+    rules.addWidget(label('여러 태그에 포함된 문자열을 바꿉니다. 현재 작업만 적용 · 대소문자 구분 · 부분 문자열도 변경', 'muted'))
     window.replace_table = QTableWidget(0, 2)
     window.replace_table.setHorizontalHeaderLabels(["찾을 단어", "바꿀 단어"])
     window.replace_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
@@ -146,8 +147,8 @@ def build_workspace(window):
     window.btn_analyze = button("태그 검수 시작 · 전체 0개", window.start_analysis, primary=True)
     window.btn_analyze.setMinimumHeight(28)
     layout.addWidget(window.btn_analyze)
-    window.btn_split = button("파일 용량 검사 및 분할", window.open_split_dialog)
-    window.btn_split.setToolTip("선택한 파일만 용량 검사 및 분할합니다.")
+    window.btn_split = button("애니메이션 파일 분할", window.open_split_dialog)
+    window.btn_split.setToolTip("선택한 파일을 용량 제한 없이 태그 경계로 분할합니다.")
     layout.addWidget(window.btn_split)
     window.recent_status = label("파일을 추가해 검수를 시작하세요.", "muted")
     layout.addWidget(window.recent_status)
@@ -347,7 +348,13 @@ class SettingsDialog(QDialog):
         self.probe_state = status_for_path(parent.aseprite_path, getattr(parent, '_host_state', None))
         self.setWindowTitle("환경 설정")
         fit_window(self, 620, 480)
-        layout = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        content = QWidget()
+        scroll.setWidget(content)
+        outer.addWidget(scroll, 1)
+        layout = QVBoxLayout(content)
         section(layout, "환경 설정")
         layout.addWidget(label("Aseprite 실행 파일"))
         self.path = QLineEdit(parent.aseprite_path)
@@ -361,8 +368,10 @@ class SettingsDialog(QDialog):
         self.status = label(self.probe_state.text, self.probe_state.role)
         layout.addWidget(self.status)
         layout.addWidget(label("현재 세션·동일 경로의 --version 응답 확인입니다. 파일 저장 검증은 별도입니다.", "muted"))
-        layout.addWidget(button("태그 단어 사전", parent.open_dict_editor))
-        layout.addWidget(label("태그 저장: 원본 옆 .aseprite_backup 백업 후 저장·검증\n분할: 원본 유지 · 별도 _split 폴더 · 파일당 10,000,000 bytes", "muted"))
+        from ui_feedback import BackupOptions
+        self.backup = BackupOptions(m.load_settings())
+        layout.addWidget(self.backup)
+        layout.addWidget(label("분할: 용량 제한 없이 태그 경계로 분할 · 원본 유지 · 별도 _split 폴더", "muted"))
         layout.addWidget(label(m.get_version_text(), "muted"))
         layout.addWidget(button("버전 정보", parent.show_about))
         layout.addStretch()
@@ -371,7 +380,7 @@ class SettingsDialog(QDialog):
         self.save_button = button("설정 저장", self.save, primary=True)
         row.addWidget(self.cancel_button)
         row.addWidget(self.save_button)
-        layout.addLayout(row)
+        outer.addLayout(row)
         self.path.textChanged.connect(self.path_changed)
 
     def render_status(self):
@@ -427,9 +436,12 @@ class SettingsDialog(QDialog):
             return
         settings = m.load_settings()
         settings["aseprite_path"] = path
+        settings.update(self.backup.values())
         try:
+            import backup_policy
+            backup_policy.validate_settings(settings, self.window.loaded_files)
             m.save_settings(settings)
-        except OSError as exc:
+        except (OSError, ValueError) as exc:
             self.status.setText(str(exc))
             return
         self.window.settings = settings
@@ -456,7 +468,7 @@ class IntroductionDiagram(QWidget):
     """Synthetic workflow illustration; no files or resources are processed."""
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setMinimumSize(290, 370)
+        self.setMinimumSize(290, 410)
         self.setAccessibleName("검수 전후 태그 비교, 선택 적용과 백업, 태그 경계 분할 합성 예시")
 
     def paintEvent(self, event):
@@ -478,31 +490,32 @@ class IntroductionDiagram(QWidget):
             painter.setPen(QColor(color))
             painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, value)
 
-        left = QRectF(1, 1, half - 1, 165)
-        right = QRectF(half + gap, 1, half - 1, 165)
+        left = QRectF(1, 1, half - 1, 205)
+        right = QRectF(half + gap, 1, half - 1, 205)
         box(left)
         box(right)
         text(QRectF(0, 6, half, 26), "검수 전", "#B7B9CB", QFont.Weight.DemiBold)
         text(QRectF(half + gap, 6, half, 26), "변경 제안", "#B7B9CB", QFont.Weight.DemiBold)
-        for row, (before, after) in enumerate((("idle", "Idle"), ("Attck", "Attack"), ("walk_start", "Walk_Start"))):
+        for row, (before, after) in enumerate((("idle", "Idle"), ("Attck", "Attack"), ("walk_start", "Walk_Start"),
+                                             ("Idle_(Loop) · Repeat 0", "Idle_(Loop) · Repeat 1"))):
             y = 39 + row * 39
             text(QRectF(12, y, half - 24, 30), before)
             target = QRectF(half + gap + 9, y, half - 18, 30)
             box(target, "#302743")
             text(target, "✓  " + after, "#C5B6FF")
         text(QRectF(half, 64, gap, 40), "→", "#C5B6FF")
-        text(QRectF(0, 170, width, 32), "선택한 변경 → 백업 성공 → 원본 저장", "#B7B9CB")
-        text(QRectF(0, 213, width, 28), "태그 경계에서 분할", weight=QFont.Weight.DemiBold)
+        text(QRectF(0, 210, width, 32), "선택한 변경 → 백업 성공 → 원본 저장", "#B7B9CB")
+        text(QRectF(0, 253, width, 28), "태그 경계에서 분할", weight=QFont.Weight.DemiBold)
         for index, name in enumerate(("Idle", "Walk", "Attack", "End")):
-            rect = QRectF(index * width / 4 + 2, 246, width / 4 - 4, 38)
+            rect = QRectF(index * width / 4 + 2, 286, width / 4 - 4, 38)
             box(rect, "#435A83" if index < 2 else "#7146BD")
             text(rect, name)
         painter.setPen(QPen(QColor("#C5B6FF"), 2, Qt.PenStyle.DashLine))
-        painter.drawLine(round(width / 2), 239, round(width / 2), 291)
-        text(QRectF(0, 284, half, 28), "↓", "#C5B6FF")
-        text(QRectF(half + gap, 284, half, 28), "↓", "#C5B6FF")
-        for rect, value in ((QRectF(1, 315, half - 1, 45), "Character_1\nIdle · Walk"),
-                            (QRectF(half + gap, 315, half - 1, 45), "Character_2\nAttack · End")):
+        painter.drawLine(round(width / 2), 279, round(width / 2), 331)
+        text(QRectF(0, 324, half, 28), "↓", "#C5B6FF")
+        text(QRectF(half + gap, 324, half, 28), "↓", "#C5B6FF")
+        for rect, value in ((QRectF(1, 355, half - 1, 45), "Character_1\nIdle · Walk"),
+                            (QRectF(half + gap, 355, half - 1, 45), "Character_2\nAttack · End")):
             box(rect, "#302743")
             text(rect, value)
 
@@ -514,12 +527,14 @@ class IntroductionDialog(QDialog):
         fit_window(self, 640, 600)
         layout = QVBoxLayout(self)
         section(layout, "Aseprite Tag Master", "title")
-        layout.addWidget(label("애니메이션 태그 검수와 대용량 파일 분할", "muted"))
+        layout.addWidget(label("회사 애니메이션 리소스의 이름·반복 설정을 일관되게 검수합니다.", "muted"))
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setWidget(IntroductionDiagram())
         layout.addWidget(scroll, 1)
-        layout.addWidget(label("각 결과 10MB 이하 검증 · 원본 유지 · 별도 _split 폴더", "muted"))
+        layout.addWidget(label("태그 이름·Loop/Repeat를 일관되게 검수 · 제안은 검토 후 선택\n용량 제한 없이 개수 또는 경계 지정 분할 · 원본 유지", "muted"))
+        from ui_feedback import RulesDialog
+        layout.addWidget(button('검수 규칙 자세히 보기', lambda: RulesDialog(self).exec(), icon='circle-question-mark'))
         layout.addStretch()
         row = QHBoxLayout()
         row.addWidget(button("바로 작업하기", self.accept))

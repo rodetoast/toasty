@@ -16,7 +16,6 @@ from unittest.mock import patch
 
 import split_engine as engine
 
-TEST_MAX_FILE_SIZE = 2_000_000
 
 
 def tags(count=6, length=10):
@@ -131,12 +130,9 @@ class PaletteTests(unittest.TestCase):
 
 
 class LogicTests(unittest.TestCase):
-    def test_size_boundary(self):
-        self.assertEqual(engine.MAX_FILE_SIZE, 10_000_000)
-        self.assertFalse(engine.needs_split(9_999_999))
-        self.assertFalse(engine.needs_split(10_000_000))
-        self.assertTrue(engine.needs_split(10_000_001))
-        self.assertTrue(engine.needs_split(2_000_001, TEST_MAX_FILE_SIZE))
+    def test_count_policy_has_no_byte_threshold(self):
+        self.assertFalse(hasattr(engine, "MAX_FILE_SIZE"))
+        self.assertEqual(engine.automatic_ranges(tags(), 2), [(0, 3), (3, 6)])
 
     def test_automatic_boundary(self):
         self.assertEqual(engine.nearest_boundary(tags(), 0, 6), 3)
@@ -144,16 +140,12 @@ class LogicTests(unittest.TestCase):
                   dict(name="c", first=91, last=100)]
         self.assertEqual(engine.nearest_boundary(uneven, 0, 3), 2)
 
-    def test_automatic_recursion_above_4mb(self):
-        seen = []
-        def measure(a, b):
-            seen.append((a, b))
-            return (b - a) * 700_000
-        result = engine.automatic_ranges(tags(), measure, max_size=TEST_MAX_FILE_SIZE, initial_size=4_200_000)
-        self.assertGreaterEqual(len(result), 3)
-        self.assertEqual([i for a, b in result for i in range(a, b)], list(range(6)))
-        self.assertTrue(all((b-a)*700_000 <= TEST_MAX_FILE_SIZE for a, b in result))
-        self.assertLessEqual(len(seen), 2 * 6 - 1)
+    def test_all_requested_counts_cover_tags_once(self):
+        for count in range(2, 7):
+            ranges = engine.automatic_ranges(tags(), count)
+            self.assertEqual(len(ranges), count)
+            self.assertEqual([i for a, b in ranges for i in range(a, b)], list(range(6)))
+            self.assertTrue(all(a < b for a, b in ranges))
 
     def test_manual_single_multiple_and_duplicate_boundaries(self):
         self.assertEqual(engine.manual_ranges(55, [30]), [(0, 30), (30, 55)])
@@ -176,26 +168,24 @@ class LogicTests(unittest.TestCase):
                 engine.validate_tags(count, bad)
             self.assertEqual(caught.exception.status, status)
 
-    def test_single_tag_too_large(self):
+    def test_single_tag_cannot_produce_two_outputs(self):
         with self.assertRaises(engine.SplitFailure) as caught:
-            engine.automatic_ranges(tags(1), lambda a, b: 10_000_001)
-        self.assertEqual(caught.exception.status, "single_tag_too_large")
-        self.assertEqual(caught.exception.details["bytes"], 10_000_001)
-        self.assertEqual(caught.exception.details["tag_name"], "Tag0")
+            engine.automatic_ranges(tags(1), 2)
+        self.assertEqual(caught.exception.status, "invalid_output_count")
 
-    def test_single_tag_uses_saved_size_not_original_size(self):
-        self.assertEqual(engine.automatic_ranges(tags(1), lambda a, b: 1_900_000,
-                                                 max_size=TEST_MAX_FILE_SIZE, initial_size=4_200_000), [(0, 1)])
-        with self.assertRaises(engine.SplitFailure) as caught:
-            engine.automatic_ranges(tags(1), lambda a, b: 2_100_000, max_size=TEST_MAX_FILE_SIZE, initial_size=4_200_000)
-        self.assertEqual(caught.exception.details["bytes"], 2_100_000)
+    def test_quantile_cuts_are_deterministic_for_uneven_tags(self):
+        uneven = [dict(name=str(i), first=a, last=b) for i, (a,b) in
+                  enumerate([(1,5),(6,20),(21,50),(51,80),(81,90),(91,120)])]
+        result = engine.automatic_ranges(uneven, 3)
+        self.assertEqual(result, engine.automatic_ranges(uneven, 3))
+        self.assertEqual(len(result), 3)
+        self.assertEqual([i for a,b in result for i in range(a,b)], list(range(6)))
 
-    def test_termination_bad_boundary_and_measurement(self):
-        with patch.object(engine, "nearest_boundary", return_value=0):
-            with self.assertRaises(engine.SplitFailure):
-                engine.automatic_ranges(tags(), lambda a, b: 3_000_000, max_size=TEST_MAX_FILE_SIZE)
-        with self.assertRaises(engine.SplitFailure):
-            engine.automatic_ranges(tags(), lambda a, b: 0)
+    def test_invalid_output_counts_are_rejected_not_clamped(self):
+        for count in (None, True, 1, 0, 7, 1.5, "2"):
+            with self.subTest(count=count), self.assertRaises(engine.SplitFailure) as caught:
+                engine.automatic_ranges(tags(), count)
+            self.assertEqual(caught.exception.status, "invalid_output_count")
 
     def test_names_preserve_phase_and_extension(self):
         self.assertEqual(engine.output_name("Bedivere_Phase1.aseprite", 3), "Bedivere_Phase1_3.aseprite")
@@ -206,7 +196,7 @@ class LogicTests(unittest.TestCase):
         self.assertFalse(plan["provisional"])
         self.assertEqual([f["tag_range"] for f in plan["files"]], [[1, 2], [3, 4], [5, 6]])
         self.assertTrue(all(f["bytes"] is None for f in plan["files"]))
-        self.assertTrue(engine.preview_plan("Sample.ase", tags(), 60)["provisional"])
+        self.assertFalse(engine.preview_plan("Sample.ase", tags(), 60)["provisional"])
 
     def test_duplicate_tag_names_use_indices(self):
         items = tags()
@@ -231,7 +221,7 @@ class TransactionTests(unittest.TestCase):
         self.temp.cleanup()
 
     def run_split(self, backend=None, **kwargs):
-        kwargs.setdefault("max_size", TEST_MAX_FILE_SIZE)
+        kwargs.setdefault("output_count", 3)
         return engine.split_file(self.source, backend=backend or MockBackend(), output_dir=self.destination, **kwargs)
 
     def test_auto_success_multiple_outputs(self):
@@ -244,49 +234,34 @@ class TransactionTests(unittest.TestCase):
         self.assertTrue(result.original_unchanged)
         self.assertEqual([i for o in result.outputs for i in range(o["tag_range"][0], o["tag_range"][1] + 1)],
                          list(range(1, 7)))
-        self.assertTrue(all(o["bytes"] <= TEST_MAX_FILE_SIZE for o in result.outputs))
+        self.assertEqual(len(result.outputs), 3)
 
-    def test_default_10mb_inspection_and_auto_boundary(self):
-        for size in (9_999_999, 10_000_000, 10_000_001):
+    def test_small_and_large_files_are_all_eligible(self):
+        for size in (999, 9_999_999, 10_000_000, 10_000_001):
             with self.subTest(size=size):
                 with self.source.open("wb") as stream:
                     stream.truncate(size)
                 self.before = engine.sha256(self.source)
                 backend = MockBackend()
-                inspected = engine.inspect_file(self.source, "mock", backend=backend)
-                expected = "ready" if size > 10_000_000 else "not_needed"
-                self.assertEqual(inspected.status, expected)
-                result = engine.split_file(self.source, backend=backend, output_dir=self.destination)
-                self.assertEqual(result.status, "auto_success" if size > 10_000_000 else "not_needed")
-                if size <= 10_000_000:
-                    self.assertEqual(backend.calls, [])
-                    self.assertFalse(self.destination.exists())
-                else:
-                    self.assertTrue(all(o["bytes"] <= 10_000_000 for o in result.outputs))
+                self.assertEqual(engine.inspect_file(self.source, "mock", backend=backend).status, "ready")
+                result = engine.split_file(self.source, backend=backend, output_count=2,
+                                           output_dir=self.root / str(size))
+                self.assertEqual(result.status, "auto_success", result)
+                self.assertEqual(len(result.outputs), 2)
 
-    def test_default_10mb_outputs_and_manual_boundaries(self):
-        with self.source.open("wb") as stream:
-            stream.truncate(18_000_000)
-        self.before = engine.sha256(self.source)
-        result = engine.split_file(self.source, backend=MockBackend(bytes_per_tag=3_000_000),
-                                   output_dir=self.destination)
-        self.assertEqual(result.status, "auto_success", result)
-        self.assertEqual([o["bytes"] for o in result.outputs], [9_000_000, 9_000_000])
+    def test_large_manual_outputs_keep_requested_boundaries(self):
         backend = MockBackend(bytes_per_tag=3_000_000)
-        manual_output = self.root / "manual"
         result = engine.split_file(self.source, backend=backend, mode="manual", boundaries=[4],
-                                   output_dir=manual_output)
-        self.assertEqual(result.status, "manual_oversize", result)
-        self.assertEqual(backend.calls, [(1, 40), (41, 60)])
-        self.assertFalse(manual_output.exists())
-
-    def test_default_10mb_single_tag_blocks_publication(self):
-        with self.source.open("wb") as stream:
-            stream.truncate(10_000_001)
-        self.before = engine.sha256(self.source)
-        result = engine.split_file(self.source, backend=MockBackend(tags(1), bytes_per_tag=10_000_001),
                                    output_dir=self.destination)
-        self.assertEqual(result.status, "single_tag_too_large", result)
+        self.assertEqual(result.status, "manual_success", result)
+        self.assertEqual([o["bytes"] for o in result.outputs], [12_000_000, 6_000_000])
+        self.assertEqual(backend.calls, [(1, 40), (41, 60)])
+
+    def test_insufficient_tags_blocks_publication_without_clamping(self):
+        backend = MockBackend(tags(2))
+        result = engine.split_file(self.source, backend=backend, output_count=3, output_dir=self.destination)
+        self.assertEqual(result.status, "invalid_output_count", result)
+        self.assertEqual(backend.calls, [])
         self.assertFalse(self.destination.exists())
 
     def test_manual_multiple_success(self):
@@ -301,25 +276,22 @@ class TransactionTests(unittest.TestCase):
         result = self.run_split(MockBackend(items), mode="manual", boundaries=[2, 4])
         self.assertEqual(result.status, "manual_success", result)
 
-    def test_manual_oversize_does_not_change_boundaries_or_publish(self):
-        backend = MockBackend()
+    def test_manual_boundaries_are_not_adjusted_for_size(self):
+        backend = MockBackend(bytes_per_tag=4_000_000)
         result = self.run_split(backend, mode="manual", boundaries=[3])
-        self.assertEqual(result.status, "manual_oversize")
-        self.assertEqual([o["tag_range"] for o in result.details["oversized_ranges"]], [[1, 3], [4, 6]])
-        self.assertEqual(backend.calls, [(1, 30), (31, 60)])
-        self.assertFalse(self.destination.exists())
+        self.assertEqual(result.status, "manual_success", result)
+        self.assertEqual([o["tag_range"] for o in result.outputs], [[1,3],[4,6]])
+        self.assertEqual(backend.calls, [(1,30),(31,60)])
 
     def test_single_tag_failure_no_publication(self):
-        result = self.run_split(MockBackend(tags(1), bytes_per_tag=2_000_001))
-        self.assertEqual(result.status, "single_tag_too_large")
-        self.assertEqual(result.details["bytes"], 2_000_001)
+        result = self.run_split(MockBackend(tags(1)), output_count=2)
+        self.assertEqual(result.status, "invalid_output_count")
         self.assertFalse(self.destination.exists())
 
-    def test_skip_without_backend(self):
+    def test_small_file_still_requires_backend(self):
         self.source.write_bytes(b"small")
         self.before = engine.sha256(self.source)
-        result = engine.split_file(self.source)
-        self.assertEqual(result.status, "not_needed")
+        self.assertEqual(engine.split_file(self.source).status, "invalid_input")
         self.assertFalse(self.destination.exists())
 
     def test_empty_input_is_not_a_successful_skip(self):
@@ -329,7 +301,7 @@ class TransactionTests(unittest.TestCase):
 
     def test_readonly_inspection_and_preview_make_no_outputs(self):
         result = engine.inspect_file(self.source, "mock", backend=MockBackend(), include_small=True)
-        self.assertEqual(result.status, "not_needed", result)
+        self.assertEqual(result.status, "ready", result)
         engine.preview_plan(result.source, result.details["tags"], result.details["frame_count"])
         self.assertEqual(list(self.root.iterdir()), [self.source])
 
@@ -337,14 +309,14 @@ class TransactionTests(unittest.TestCase):
         self.source.write_bytes(b"mock small input")
         self.before = engine.sha256(self.source)
         result = engine.inspect_file(self.source, "mock", backend=MockBackend(), include_small=True)
-        self.assertEqual(result.status, "not_needed")
+        self.assertEqual(result.status, "ready")
         self.assertEqual(result.details["tag_count"], 6)
         self.assertEqual(list(self.root.iterdir()), [self.source])
 
     def test_preview_digest_blocks_changed_source(self):
         backend = MockBackend()
         result = engine.split_file(self.source, backend=backend, output_dir=self.destination,
-                                   max_size=TEST_MAX_FILE_SIZE, expected_sha256="old hash")
+                                   expected_sha256="old hash")
         self.assertEqual(result.status, "source_changed")
         self.assertEqual(backend.calls, [])
 
@@ -605,12 +577,11 @@ def integration(executable, sample):
     for mode in ("auto", "manual"):
         result = engine.split_file(source, executable, mode=mode,
                                    boundaries=[30] if mode == "manual" else None,
-                                   output_dir=root / (mode + "_split"), max_size=TEST_MAX_FILE_SIZE)
+                                   output_dir=root / (mode + "_split"), output_count=2)
         if result.status != mode + "_success":
             raise AssertionError(result)
         assert len(result.outputs) == 2
         assert [o["frame_range"] for o in result.outputs] == [[1, 190], [191, 376]]
-        assert all(o["bytes"] <= TEST_MAX_FILE_SIZE for o in result.outputs)
         assert all(all(o["verification"].values()) for o in result.outputs)
         assert result.original_unchanged and engine.sha256(source) == before
         results.append(dict(mode=mode, outputs=result.outputs))

@@ -37,7 +37,7 @@ class RefreshTests(unittest.TestCase):
 
     def test_source_and_data_contract(self):
         self.assertEqual(m.APP_VERSION, "0.4.0")
-        self.assertEqual(engine.MAX_FILE_SIZE, 10_000_000)
+        self.assertFalse(hasattr(engine, 'MAX_FILE_SIZE'))
         self.assertEqual(list(self.root.iterdir()), [])
         self.assertFalse(self.window.btn_analyze.isEnabled())
         self.assertFalse(self.window.btn_split.isEnabled())
@@ -148,14 +148,14 @@ class RefreshTests(unittest.TestCase):
         self.assertTrue(APP.clipboard().text())
         dialog.reject()
 
-    def test_small_file_manual_policy_is_unchanged(self):
+    def test_small_supported_file_manual_is_available(self):
         dialog = SplitDialog(self.window, [str(self.root / 'small.aseprite')], 'unused', auto_inspect=False)
-        dialog.records[0] = engine.SplitResult('not_needed', dialog.files[0], details=dict(
-            bytes=3_000_000, tags=[], tag_count=0, frame_count=0))
+        dialog.records[0] = engine.SplitResult('ready', dialog.files[0], details=dict(
+            bytes=100, tags=[dict(name='A',first=1,last=1),dict(name='B',first=2,last=2)], tag_count=2, frame_count=2))
         dialog._select_file()
-        self.assertFalse(dialog.manual_radio.isEnabled())
-        self.assertFalse(dialog.execute_button.isEnabled())
-        self.assertIn('10,000,000', dialog.info_label.text())
+        self.assertTrue(dialog.manual_radio.isEnabled())
+        self.assertTrue(dialog.execute_button.isEnabled())
+        self.assertIn('용량 제한 없음', dialog.info_label.text())
         dialog.close()
 
     def test_compact_workspace_keeps_actions_visible_when_panels_open(self):
@@ -186,7 +186,7 @@ class RefreshTests(unittest.TestCase):
         self.window.replace_table.item(1, 0).setText("Run")
         self.window.replace_table.item(1, 1).setText("Idle")
         self.window.replace_example.setText("Dash_End")
-        self.assertIn("Idle_End", self.window.replace_preview.text())
+        self.assertEqual("Idle_End", self.window.replace_result.text())
         self.assertEqual(self.window.get_replace_pairs(), [("Dash", "Run"), ("Run", "Idle")])
 
     def test_settings_cancel_and_host_probe_worker(self):

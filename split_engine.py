@@ -19,7 +19,6 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
-MAX_FILE_SIZE = 10_000_000
 DEFAULT_TIMEOUT = 120
 
 
@@ -41,7 +40,7 @@ class SplitResult:
 
     @property
     def success(self):
-        return self.status in ("auto_success", "manual_success", "not_needed")
+        return self.status in ("auto_success", "manual_success")
 
 
 def sha256(path):
@@ -50,10 +49,6 @@ def sha256(path):
         for block in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(block)
     return digest.hexdigest()
-
-
-def needs_split(size, max_size=MAX_FILE_SIZE):
-    return size > max_size
 
 
 def output_name(source, number):
@@ -99,34 +94,24 @@ def nearest_boundary(tags, start, stop):
     return min(range(start + 1, stop), key=lambda i: (abs(tags[i - 1]["last"] - midpoint), i))
 
 
-def automatic_ranges(tags, measure, max_size=MAX_FILE_SIZE, initial_size=None):
-    """measure(start, stop) saves and returns real bytes; intervals are 0-based tags."""
-    if not tags:
-        raise SplitFailure("no_tags", "The file has no animation tags")
-    pending = [(0, len(tags))]
-    finished = []
-    visits = 0
-    while pending:
-        start, stop = pending.pop()
-        visits += 1
-        if visits > 2 * len(tags) - 1:
-            raise SplitFailure("verification_failed", "Split progress bound exceeded")
-        size = (initial_size if (start, stop) == (0, len(tags)) and stop - start > 1
-                and initial_size is not None else measure(start, stop))
-        if type(size) is not int or size <= 0:
-            raise SplitFailure("verification_failed", "Candidate has invalid size", tag_range=[start + 1, stop])
-        if size <= max_size:
-            finished.append((start, stop))
-        elif stop - start == 1:
-            raise SplitFailure("single_tag_too_large", "A single tag exceeds the size limit",
-                               tag_index=start + 1, tag_name=tags[start]["name"],
-                               frame_range=[tags[start]["first"], tags[start]["last"]], bytes=size)
-        else:
-            cut = nearest_boundary(tags, start, stop)
-            if not start < cut < stop:
-                raise SplitFailure("verification_failed", "Boundary did not reduce the tag count")
-            pending.extend([(cut, stop), (start, cut)])
-    return sorted(finished)
+def automatic_ranges(tags, output_count=2):
+    """Deterministic ordered quantile cuts; no tag is cut or size assumed."""
+    count = len(tags)
+    if type(output_count) is not int or not 2 <= output_count <= count:
+        message = (f"분할할 태그가 2개 이상 필요합니다. 현재 {count}개 · 요청 {output_count}개" if count < 2 else
+                   f"출력 {output_count}개를 만들 수 없습니다. 태그 {count}개 기준 2~{count}개를 지정해 주세요.")
+        raise SplitFailure("invalid_output_count", message,
+                           output_count=output_count, tag_count=count)
+    cuts = [0]
+    total = tags[-1]["last"] - tags[0]["first"] + 1
+    for part in range(1, output_count):
+        target = tags[0]["first"] - 1 + total * part / output_count
+        first = cuts[-1] + 1
+        last = count - (output_count - part)
+        cut = min(range(first, last + 1), key=lambda i: (abs(tags[i - 1]["last"] - target), i))
+        cuts.append(cut)
+    cuts.append(count)
+    return list(zip(cuts, cuts[1:]))
 
 
 LUA_SCRIPT = r'''
@@ -496,8 +481,8 @@ def inspect_file(source, aseprite_path, *, backend=None, include_small=False):
         details.update(bytes=size, sha256_before=before)
         if size == 0:
             raise SplitFailure("invalid_input", "Input file is empty")
-        status = "not_needed" if size <= MAX_FILE_SIZE else "ready"
-        if status == "ready" or include_small:
+        status = "ready"
+        if size > 0:
             with tempfile.TemporaryDirectory(prefix="atm_inspect_") as temp:
                 work = Path(temp)
                 snapshot = work / source.name
@@ -536,17 +521,16 @@ def inspect_file(source, aseprite_path, *, backend=None, include_small=False):
     return SplitResult(status, str(source), message, details=details, original_unchanged=unchanged)
 
 
-def preview_plan(source, tags, frame_count, *, mode="auto", boundaries=None):
-    """Unmeasured plan: auto shows only the first provisional midpoint split."""
+def preview_plan(source, tags, frame_count, *, mode="auto", boundaries=None, output_count=2):
+    """The exact unmeasured tag/frame plan used during execution."""
     validate_tags(frame_count, tags)
     if mode == "manual":
         ranges = manual_ranges(len(tags), boundaries)
     elif mode == "auto":
-        cut = nearest_boundary(tags, 0, len(tags)) if len(tags) > 1 else None
-        ranges = [(0, cut), (cut, len(tags))] if cut else [(0, len(tags))]
+        ranges = automatic_ranges(tags, output_count)
     else:
         raise SplitFailure("invalid_input", "Unknown split mode")
-    return dict(provisional=mode == "auto", files=[
+    return dict(provisional=False, files=[
         dict(name=output_name(source, i), tag_range=[start + 1, stop],
              frame_range=[tags[start]["first"], tags[stop - 1]["last"]],
              tag_names=[t["name"] for t in tags[start:stop]], bytes=None)
@@ -599,13 +583,13 @@ def collect_input_files(paths):
 
 
 def split_file(source, aseprite_path=None, *, mode="auto", boundaries=None,
-               output_dir=None, max_size=MAX_FILE_SIZE, backend=None, expected_sha256=None):
-    """Return SplitResult; manual oversize ranges are reported without publication.
+               output_dir=None, output_count=2, backend=None, expected_sha256=None):
+    """Return SplitResult for explicit-count or manual splitting, independent of bytes.
 
     Existing outputs are never replaced. No partial final folder is published.
     Failed candidates are removed with staging; results include measured ranges.
-    Statuses: not_needed, auto_success, manual_success, single_tag_too_large,
-    no_tags, unsupported_structure, invalid_boundary, manual_oversize,
+    Statuses: auto_success, manual_success,
+    no_tags, unsupported_structure, invalid_boundary, invalid_output_count,
     save_failed, reopen_failed, verification_failed, output_conflict,
     source_changed, invalid_input, io_failed, publish_failed.
     """
@@ -614,8 +598,8 @@ def split_file(source, aseprite_path=None, *, mode="auto", boundaries=None,
     details = {}
     pending_root = None
     try:
-        if mode not in ("auto", "manual") or type(max_size) is not int or max_size <= 0:
-            raise SplitFailure("invalid_input", "Invalid mode or size limit")
+        if mode not in ("auto", "manual"):
+            raise SplitFailure("invalid_input", "Invalid mode")
         if not source.is_file() or source.suffix.lower() not in (".ase", ".aseprite"):
             raise SplitFailure("invalid_input", "Input must be an existing .ase or .aseprite file")
         if source.stat().st_size == 0:
@@ -624,12 +608,6 @@ def split_file(source, aseprite_path=None, *, mode="auto", boundaries=None,
         details["sha256_before"] = original_hash
         if expected_sha256 is not None and original_hash != expected_sha256:
             raise SplitFailure("source_changed", "Original changed since the preview; inspect it again")
-        if mode == "auto" and not needs_split(source.stat().st_size, max_size):
-            details["sha256_after"] = sha256(source)
-            if details["sha256_after"] != original_hash:
-                raise SplitFailure("source_changed", "Original changed during inspection")
-            return SplitResult("not_needed", str(source), "File is within the size limit",
-                               details=details, original_unchanged=True)
         destination = Path(output_dir).absolute() if output_dir else source.with_name(source.stem + "_split")
         if os.path.lexists(destination):
             raise SplitFailure("output_conflict", "Output directory already exists", output=str(destination))
@@ -667,6 +645,8 @@ def split_file(source, aseprite_path=None, *, mode="auto", boundaries=None,
                     validate_snapshot(actual)
                     verification = verify_segment(original, actual, start, stop)
                     size = candidate.stat().st_size
+                    if size <= 0:
+                        raise SplitFailure("verification_failed", "Candidate is empty")
                     cache[key] = (size, candidate, verification, sha256(candidate))
                     return size
                 except SplitFailure as exc:
@@ -674,19 +654,9 @@ def split_file(source, aseprite_path=None, *, mode="auto", boundaries=None,
                     raise
 
             if mode == "auto":
-                ranges = automatic_ranges(tags, materialize, max_size, source.stat().st_size)
+                ranges = automatic_ranges(tags, output_count)
             else:
                 ranges = manual_ranges(len(tags), boundaries)
-                oversized = []
-                for start, stop in ranges:
-                    size = materialize(start, stop)
-                    if size > max_size:
-                        oversized.append(dict(tag_range=[start + 1, stop],
-                                              frame_range=[tags[start]["first"], tags[stop - 1]["last"]],
-                                              tag_names=[t["name"] for t in tags[start:stop]], bytes=size))
-                if oversized:
-                    raise SplitFailure("manual_oversize", "Manual boundaries produced oversized intervals",
-                                       oversized_ranges=oversized)
             covered_tags = [i for start, stop in ranges for i in range(start, stop)]
             covered_frames = [f for start, stop in ranges
                               for f in range(tags[start]["first"], tags[stop - 1]["last"] + 1)]
@@ -700,8 +670,8 @@ def split_file(source, aseprite_path=None, *, mode="auto", boundaries=None,
                 size, candidate, verification, digest = cache[(start, stop)]
                 final = staging / output_name(source, number)
                 shutil.copy2(candidate, final)
-                if final.stat().st_size != size or size > max_size or sha256(final) != digest:
-                    raise SplitFailure("verification_failed", "Staged file changed or exceeds the size limit")
+                if final.stat().st_size != size or sha256(final) != digest:
+                    raise SplitFailure("verification_failed", "Staged file changed")
                 outputs.append(dict(path=str(destination / final.name), bytes=size, sha256=digest,
                                     tag_range=[start + 1, stop],
                                     frame_range=[tags[start]["first"], tags[stop - 1]["last"]],

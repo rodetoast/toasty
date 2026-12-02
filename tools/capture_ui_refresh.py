@@ -16,6 +16,7 @@ import main as m
 import split_engine as engine
 from split_dialog import SplitDialog
 from ui_workspace import DictionaryDialog, SettingsDialog, IntroductionDialog
+from ui_feedback import RulesDialog, SaveConfirmationDialog
 
 
 def capture(output, probe_installed=False):
@@ -77,10 +78,12 @@ def capture(output, probe_installed=False):
                      direction=0, repeats=0) for i in range(55)]
         split.records[0] = engine.SplitResult("ready", split.files[0], details=dict(
             bytes=14_820_000, tags=tags, tag_count=55, frame_count=550, sha256_before="synthetic"))
-        for col, text in enumerate(("Character_Phase2.aseprite", "14,820,000", "분할 필요", "55", "550")):
+        for col, text in enumerate(("Character_Phase2.aseprite", "14,820,000", "분할 가능", "55", "550")):
             split.file_table.item(0, col).setText(text)
         split.progress_label.setText("읽기 전용 검사 완료")
         split._select_file()
+        split.output_count.setValue(3)
+        save(split, "split-auto", (1180, 780))
         split.manual_radio.setChecked(True)
         split.tag_table.item(19, 0).setCheckState(Qt.CheckState.Checked)
         split.tag_table.item(39, 0).setCheckState(Qt.CheckState.Checked)
@@ -89,11 +92,20 @@ def capture(output, probe_installed=False):
         save(split, "split-boundary", (1180, 780))
         split.close()
         intro = IntroductionDialog(window)
-        save(intro, "introduction", (640, 600))
+        save(intro, "introduction", (640, 640))
         intro.reject()
         settings = SettingsDialog(window)
-        save(settings, "settings", (620, 480))
+        save(settings, "settings", (620, 720))
+        settings.backup.mode.setCurrentIndex(1)
+        settings.backup.folder.setText('D:/Aseprite_Backup')
+        save(settings, 'backup-settings-editing', (620, 720))
         settings.reject()
+        rules = RulesDialog(window)
+        save(rules, 'rules-help', (760, 720))
+        rules.reject()
+        confirmation = SaveConfirmationDialog(window, {'C:/Examples/Character.aseprite':[('idle','Idle',False)]})
+        save(confirmation, 'save-confirmation', (620, 380))
+        confirmation.reject()
         if probe_installed:
             host = Path(m.DEFAULT_ASEPRITE_PATH)
             if not host.is_file():
@@ -109,7 +121,7 @@ def capture(output, probe_installed=False):
             app.processEvents()
             if settings.probe_state.state != 'success':
                 raise RuntimeError(settings.probe_state.text)
-            save(settings, 'settings-verified', (620, 480))
+            save(settings, 'settings-verified', (620, 720))
             settings.save()
             save(window, 'workspace-verified', (720, 900))
         window.close()

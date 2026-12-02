@@ -137,6 +137,8 @@ def apply_theme(app=None):
     app.setStyleSheet(STYLE + indicator_styles())
     app.setProperty("southpaw_font_family", family)
     app.setProperty("southpaw_theme", True)
+    from native_caption import install_caption_theme
+    install_caption_theme(app)
 
 
 def button(text, callback, parent=None, *, primary=False, icon=None):

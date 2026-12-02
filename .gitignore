@@ -39,3 +39,4 @@ _build_info.py
 settings.json
 aseprite_tag_master_error.log
 .test-results/
+.aseprite_backup/

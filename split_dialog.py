@@ -7,18 +7,17 @@ from PyQt6.QtCore import Qt, QThread, QUrl, pyqtSignal
 from PyQt6.QtGui import QDesktopServices, QColor, QPainter, QPen
 from PyQt6.QtWidgets import (QDialog, QHBoxLayout, QHeaderView, QLabel, QMessageBox,
                              QPushButton, QRadioButton, QTableWidget, QTableWidgetItem,
-                             QTabWidget, QTextEdit, QVBoxLayout, QWidget, QStyledItemDelegate, QScrollArea)
+                             QTabWidget, QTextEdit, QVBoxLayout, QWidget, QStyledItemDelegate, QScrollArea, QSpinBox)
 from ui_theme import apply_theme, button, line_icon
 
 import split_engine as engine
 
 
 STATUS_LABELS = {
-    "ready": "분할 필요", "not_needed": "분할 불필요",
+    "ready": "분할 가능", "invalid_output_count": "출력 개수에 비해 태그 부족 또는 잘못된 개수",
     "auto_success": "자동 분할 완료", "manual_success": "직접 분할 완료",
     "no_tags": "태그 없는 파일", "unsupported_structure": "지원하지 않는 파일 구조",
-    "single_tag_too_large": "단일 태그 용량 초과", "invalid_boundary": "잘못된 분할 경계",
-    "manual_oversize": "직접 분할 결과 용량 초과", "output_conflict": "기존 출력 폴더 존재",
+    "invalid_boundary": "잘못된 분할 경계", "output_conflict": "기존 출력 폴더 존재",
     "save_failed": "저장 실패", "reopen_failed": "Aseprite 재열기 실패",
     "verification_failed": "데이터 보존 검증 실패", "source_changed": "원본 파일 변경 감지",
     "invalid_input": "잘못된 입력", "io_failed": "파일 처리 실패", "publish_failed": "결과 공개 실패",
@@ -37,7 +36,7 @@ def format_result(result):
             first, last = output["frame_range"]
             lines.extend([f"{Path(output['path']).name}: {output['bytes']:,} bytes",
                           f"태그 {a}~{b} / 원본 프레임 {first}~{last} / 검증 성공"])
-        lines.extend(["모든 결과 파일이 용량 및 데이터 검증을 통과했습니다.",
+        lines.extend(["모든 결과 파일이 데이터 검증을 통과했습니다.",
                       f"출력 폴더: {Path(result.outputs[0]['path']).parent}", "원본 SHA-256 불변 확인"])
         if result.details.get("cleanup_warning"):
             lines.append(f"임시 폴더 정리 경고: {result.details['cleanup_warning']}")
@@ -51,8 +50,6 @@ def format_result(result):
         for item in details.get("oversized_ranges", []):
             a, b = item["tag_range"]
             lines.append(f"초과 구간: 태그 {a}~{b} / {item['bytes']:,} bytes")
-        if result.status == "manual_oversize":
-            lines.append("경계를 다시 선택해 주세요. 결과 폴더는 생성되지 않았습니다.")
         extra = {k: v for k, v in details.items() if k not in
                  ("tags", "sha256_before", "sha256_after", "oversized_ranges")}
         if extra:
@@ -64,13 +61,14 @@ class SplitWorker(QThread):
     progress = pyqtSignal(int, str)
     result_ready = pyqtSignal(int, object)
 
-    def __init__(self, jobs, aseprite_path, *, inspect=False, mode="auto", boundaries=None, parent=None):
+    def __init__(self, jobs, aseprite_path, *, inspect=False, mode="auto", boundaries=None, output_count=2, parent=None):
         super().__init__(parent)
         self.jobs = list(jobs)
         self.aseprite_path = aseprite_path
         self.inspect_only = inspect
         self.mode = mode
         self.boundaries = list(boundaries or [])
+        self.output_count = output_count
 
     def run(self):
         for index, path, digest in self.jobs:
@@ -80,7 +78,7 @@ class SplitWorker(QThread):
                     result = engine.inspect_file(path, self.aseprite_path, include_small=True)
                 else:
                     result = engine.split_file(path, self.aseprite_path, mode=self.mode,
-                                               boundaries=self.boundaries, expected_sha256=digest)
+                                               boundaries=self.boundaries, output_count=self.output_count, expected_sha256=digest)
             except Exception as exc:
                 result = engine.SplitResult("io_failed", str(path), str(exc))
             self.result_ready.emit(index, result)
@@ -129,7 +127,7 @@ class SplitDialog(QDialog):
     def __init__(self, parent, files, aseprite_path, *, auto_inspect=True):
         super().__init__(parent)
         apply_theme()
-        self.setWindowTitle("파일 용량 검사 및 분할")
+        self.setWindowTitle("애니메이션 파일 분할")
         available = self.screen().availableGeometry()
         self.resize(min(1060, available.width() - 40), min(820, available.height() - 60))
         self.files = list(dict.fromkeys(str(Path(f).resolve()) for f in files))
@@ -165,7 +163,7 @@ class SplitDialog(QDialog):
                 self.file_table.setItem(row, col, item)
         self.file_table.currentCellChanged.connect(self._select_file)
         layout.addWidget(self.file_table)
-        self.info_label = QLabel(f"파일당 제한: {engine.MAX_FILE_SIZE:,} bytes")
+        self.info_label = QLabel("용량 제한 없음 · 원본 유지 · 태그 경계에서 분할")
         self.info_label.setWordWrap(True)
         layout.addWidget(self.info_label)
         modes = QHBoxLayout()
@@ -182,6 +180,17 @@ class SplitDialog(QDialog):
         modes.addWidget(self.manual_radio)
         modes.addStretch()
         layout.addLayout(modes)
+        count_row = QHBoxLayout()
+        count_row.addWidget(QLabel("자동 출력 파일 수 · 파일마다 적용"))
+        self.output_count = QSpinBox()
+        self.output_count.setRange(2, 65535)
+        self.output_count.setValue(2)
+        self.output_count.setFixedWidth(90)
+        self.output_count.setMinimumHeight(30)
+        self.output_count.valueChanged.connect(self.update_preview)
+        count_row.addWidget(self.output_count)
+        count_row.addWidget(QLabel("2~파일별 태그 수 · 부족한 파일은 이유 표시"))
+        layout.addLayout(count_row)
         self.tag_table = QTableWidget(0, 6)
         self.tag_table.setObjectName("splitTagTable")
         self.tag_table.verticalHeader().hide()
@@ -197,7 +206,7 @@ class SplitDialog(QDialog):
         layout.addWidget(self.tag_table, 2)
         self.frame_bar = FrameRangeBar(self)
         layout.addWidget(self.frame_bar)
-        layout.addWidget(QLabel("프레임 비율 · 실제 용량은 저장 후 확인 · 원본 유지 / 별도 _split 폴더"))
+        layout.addWidget(QLabel("프레임 비율 · 용량 제한 없음 · 원본 유지 / 별도 _split 폴더"))
         self.tabs = QTabWidget()
         self.preview_text = QTextEdit()
         self.preview_text.setReadOnly(True)
@@ -341,7 +350,7 @@ class SplitDialog(QDialog):
                 self.tag_table.setItem(row, col, item)
         d = record.details
         self.info_label.setText(f"{Path(record.source).name} | 실제 용량: {d.get('bytes', 0):,} bytes | "
-                                f"제한: {engine.MAX_FILE_SIZE:,} bytes | "
+                                "용량 제한 없음 | "
                                 f"태그: {d.get('tag_count', '-')} | 프레임: {d.get('frame_count', '-')}")
         self._populating = False
         self.update_preview()
@@ -368,9 +377,8 @@ class SplitDialog(QDialog):
             try:
                 plan = engine.preview_plan(record.source, record.details["tags"], record.details["frame_count"],
                                            mode="manual" if self.manual_radio.isChecked() else "auto",
-                                           boundaries=self.boundaries())
-                lines = ["자동 분할: 초기 경계 계획 (최종 개수는 저장 후 결정)" if plan["provisional"]
-                         else f"직접 분할: {len(plan['files'])}개 구간"]
+                                           boundaries=self.boundaries(), output_count=self.output_count.value())
+                lines = [f"{'직접' if self.manual_radio.isChecked() else '자동'} 분할: {len(plan['files'])}개 구간 · 실행과 동일한 계획"]
                 self.frame_bar.set_ranges(plan['files'])
                 self.plan_status.setText(lines[0])
                 self.plan_table.setRowCount(len(plan['files']))
@@ -395,8 +403,9 @@ class SplitDialog(QDialog):
 
     def _enable_controls(self):
         self.auto_radio.setEnabled(not self.busy)
+        self.output_count.setEnabled(not self.busy and self.auto_radio.isChecked())
         selected = self.records.get(self.current_index())
-        self.manual_radio.setEnabled(not self.busy and selected is not None and selected.status == "ready")
+        self.manual_radio.setEnabled(not self.busy and selected is not None and selected.status == "ready" and len(selected.details.get('tags', [])) > 1)
         self.close_button.setEnabled(not self.busy)
         self.tag_table.setEnabled(not self.busy and self.manual_radio.isChecked())
         can_execute = any(r.status == "ready" for r in self.records.values())
@@ -412,10 +421,10 @@ class SplitDialog(QDialog):
             return
         manual = self.manual_radio.isChecked()
         jobs = [(i, r.source, r.details.get("sha256_before")) for i, r in sorted(self.records.items())
-                if r.status in ("ready", "not_needed") and (not manual or i == self.current_index())]
+                if r.status == "ready" and (not manual or i == self.current_index())]
         message = "\n".join(f"{Path(path).name}: {self.records[i].details['bytes']:,} bytes" for i, path, _ in jobs)
-        message += (f"\n\n분할 방식: {'직접 분할' if manual else '자동 분할'}\n"
-                    f"파일당 제한: {engine.MAX_FILE_SIZE:,} bytes\n"
+        message += (f"\n\n분할 방식: {'직접 분할' if manual else '자동 분할'}\n" +
+                    (f"파일별 출력 개수: {self.output_count.value()}개\n" if not manual else f"선택 경계: {self.boundaries()}\n") +
                     "원본 파일은 변경되지 않습니다.\n결과는 각 원본의 별도 _split 폴더에 저장됩니다.")
         confirmation = QMessageBox(self)
         confirmation.setWindowTitle("분할 실행 확인")
@@ -432,7 +441,7 @@ class SplitDialog(QDialog):
         for index, _, _ in jobs:
             self.file_table.item(index, 2).setText("처리 대기")
         self._start_worker(SplitWorker(jobs, self.aseprite_path, mode="manual" if manual else "auto",
-                                      boundaries=self.boundaries(), parent=self))
+                                      boundaries=self.boundaries(), output_count=self.output_count.value(), parent=self))
 
     def _render_results(self):
         lines = []

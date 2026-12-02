@@ -463,10 +463,11 @@ class ApplyThread(QThread):
     finished_signal = pyqtSignal(dict)
     error_signal = pyqtSignal(str)
 
-    def __init__(self, file_modifications, aseprite_path):
+    def __init__(self, file_modifications, aseprite_path, backup_settings=None):
         super().__init__()
         self.file_modifications = file_modifications 
         self.aseprite_path = aseprite_path
+        self.backup_settings = dict(backup_settings if backup_settings is not None else load_settings())
 
     def run(self):
         summary = {
@@ -504,34 +505,14 @@ class ApplyThread(QThread):
         if not os.access(file_path, os.W_OK):
             raise Exception(f"원본 파일에 쓰기 권한이 없습니다: {file_path}")
 
-        # 1. 자동 백업 로직 추가
+        # Backups are verified before Lua is allowed to save the original.
         try:
-            dir_name = os.path.dirname(file_path)
-            base_name = os.path.basename(file_path)
-            backup_dir = os.path.join(dir_name, ".aseprite_backup")
-            
-            if not os.path.exists(backup_dir):
-                os.makedirs(backup_dir)
-                
-            # Windows에서 숨김 폴더로 설정 (선택적)
-            if os.name == 'nt':
-                subprocess.run(['attrib', '+h', backup_dir], capture_output=True)
-                
-            stem, ext = os.path.splitext(base_name)
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            backup_path = os.path.join(backup_dir, f"{stem}_{timestamp}{ext}")
-            counter = 1
-            while os.path.exists(backup_path):
-                backup_path = os.path.join(backup_dir, f"{stem}_{timestamp}_{counter:02d}{ext}")
-                counter += 1
-
-            shutil.copy2(file_path, backup_path)
-            if not os.path.exists(backup_path) or os.path.getsize(backup_path) != before_size:
-                raise Exception("백업 파일 검증에 실패했습니다.")
-            self.log_signal.emit(f"백업 완료: .aseprite_backup/{os.path.basename(backup_path)}")
+            from backup_policy import create_backup
+            backup_path = create_backup(file_path, self.backup_settings)
+            self.log_signal.emit(f"백업 SHA-256 검증 완료: {backup_path}")
             backup_verified = True
         except Exception as e:
-            raise Exception(f"백업 실패로 저장을 중단합니다: {str(e)}") from e
+            raise Exception(f"백업 실패로 저장을 중단합니다: {e}") from e
 
         # 2. 기존 Lua 스크립트 실행 로직
         lua_script = """
@@ -572,6 +553,7 @@ end
                 'changed_tags': len(mods),
                 'backup_verified': backup_verified,
                 'save_verified': True,
+                'backup_path': backup_path,
             }
         finally:
             try:
@@ -977,7 +959,7 @@ class ReportDialog(QDialog):
         enabled = [item for item in self.checkboxes if not item['is_collision']]
         selected = [item for item in enabled if item['checkbox'].isChecked()]
         self.selection_label.setText(f"적용 예정: {len({item['file_path'] for item in selected})}개 파일 · {len(selected)}개 태그\n"
-                                     "백업 성공 후 원본 저장 · .aseprite_backup")
+                                     "검증된 백업 후 원본 저장 · 저장 확인에서 실제 위치 확인/변경")
         self.btn_apply.setEnabled(bool(selected))
         for box, items in [(self.chk_all, enabled)] + [
                 (box, [item for item in enabled if issue in item['issues']])
@@ -1098,20 +1080,8 @@ class ReportDialog(QDialog):
             self.modifications_to_apply = {}
             return
 
-        file_count = len(self.modifications_to_apply)
-        tag_count = sum(len(mods) for mods in self.modifications_to_apply.values())
-        reply = QMessageBox.question(
-            self, "저장 확인", 
-            (
-                "백업을 만든 뒤 선택한 변경사항을 원본 파일에 저장합니다.\n"
-                f"대상 파일 수: {file_count}\n"
-                f"변경 태그 수: {tag_count}\n"
-                "백업 위치: 각 파일 폴더의 .aseprite_backup\n"
-                "백업 실패 시 해당 파일 저장은 중단됩니다."
-            ),
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
-        )
-        if reply == QMessageBox.StandardButton.Yes:
+        from ui_feedback import SaveConfirmationDialog
+        if SaveConfirmationDialog(self, self.modifications_to_apply).exec() == QDialog.DialogCode.Accepted:
             self.accept()
 
 class DropListWidget(QListWidget):
@@ -1193,7 +1163,7 @@ class MainWindow(QMainWindow):
         self.btn_analyze.setText(f"태그 검수 시작 · 전체 {total}개")
         self.btn_analyze.setEnabled(total > 0)
         self.btn_split.setEnabled(selected > 0)
-        self.btn_split.setText(f"파일 용량 검사 및 분할 · 선택 {selected}개")
+        self.btn_split.setText(f"애니메이션 파일 분할 · 선택 {selected}개")
         self.empty_hint.setVisible(total == 0)
 
     def toggle_replace(self):
@@ -1228,7 +1198,7 @@ class MainWindow(QMainWindow):
         if not hasattr(self, "replace_example"):
             return
         pairs = self.get_replace_pairs()
-        self.replace_toggle.setText(f"사용자 지정 단어 치환 · {len(pairs)}개")
+        self.replace_toggle.setText(f"태그 단어 바꾸기 · {len(pairs)}개")
         text = self.replace_example.text()
         for source, target in pairs:
             text = text.replace(source, target)
@@ -1249,8 +1219,8 @@ class MainWindow(QMainWindow):
             seen.add(source)
         if any(target and any(target == other for other, _ in pairs) for _, target in pairs):
             notices.append("연쇄 치환: 위에서 아래 순서로 적용")
-        self.replace_preview.setText(f"{self.replace_example.text()} → {result}" +
-                                    ("\n" + " · ".join(dict.fromkeys(notices)) if notices else ""))
+        self.replace_preview.setText(" · ".join(dict.fromkeys(notices)))
+        self.replace_preview.setVisible(bool(notices))
 
     def change_aseprite_path(self):
         path, _ = QFileDialog.getOpenFileName(self, "Select aseprite.exe", "", "Executable (*.exe)")

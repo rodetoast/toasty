@@ -8,7 +8,6 @@ import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from functools import partial
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PyQt6.QtCore import Qt, QThread, QTimer
@@ -19,7 +18,6 @@ import split_engine as engine
 from split_dialog import SplitDialog, STATUS_LABELS, format_result
 
 APP = QApplication.instance() or QApplication([])
-TEST_MAX_FILE_SIZE = 2_000_000
 
 
 def wait_dialog(dialog, timeout=10):
@@ -67,7 +65,7 @@ class GuiTests(unittest.TestCase):
     def test_default_auto_and_provisional_plan(self):
         self.assertTrue(self.dialog.auto_radio.isChecked())
         text = self.dialog.preview_text.toPlainText()
-        self.assertIn("초기", text)
+        self.assertIn("실행과 동일한 계획", text)
         self.assertIn("저장 후 확인", text)
         self.assertEqual(list(Path(self.temp.name).iterdir()), [self.source])
 
@@ -141,8 +139,7 @@ class GuiTests(unittest.TestCase):
     def test_manual_oversize_keeps_boundaries_and_retry_available(self):
         self.dialog.manual_radio.setChecked(True)
         self.dialog.tag_table.item(1, 0).setCheckState(Qt.CheckState.Checked)
-        result = engine.SplitResult("manual_oversize", str(self.source), details=dict(
-            oversized_ranges=[dict(tag_range=[1, 2], bytes=10_100_000)]))
+        result = engine.SplitResult("save_failed", str(self.source), details=dict(tag_range=[1, 2]))
         a, b = self.approve_execute(True)
         with a, b, patch("split_dialog.engine.split_file", return_value=result) as split:
             self.dialog.execute()
@@ -150,8 +147,7 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(split.call_args.kwargs["boundaries"], [2])
         self.assertEqual(self.dialog.boundaries(), [2])
         self.assertTrue(self.dialog.execute_button.isEnabled())
-        self.assertIn("태그 1~2", self.dialog.result_text.toPlainText())
-        self.assertIn("경계를 다시", self.dialog.result_text.toPlainText())
+        self.assertIn("저장 실패", self.dialog.result_text.toPlainText())
 
     def test_55_tags_scroll_boundaries_release_and_failed_save(self):
         self.dialog.records[0] = ready(self.source, 55)
@@ -176,20 +172,20 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(self.dialog.boundaries(), [1, 54])
 
     def test_size_skip(self):
-        self.dialog.records[0] = engine.SplitResult("not_needed", str(self.source), details=dict(bytes=10_000_000))
+        self.dialog.records[0] = ready(self.source)
+        self.dialog.records[0].details['bytes'] = 1000
         self.dialog._select_file()
-        self.assertIn("분할 불필요", self.dialog.preview_text.toPlainText())
-        self.assertIn("10,000,000", self.dialog.info_label.text())
-        self.assertFalse(self.dialog.execute_button.isEnabled())
+        self.assertIn("자동 분할", self.dialog.preview_text.toPlainText())
+        self.assertIn("용량 제한 없음", self.dialog.info_label.text())
+        self.assertTrue(self.dialog.execute_button.isEnabled())
 
     def test_error_labels_and_single_tag_context(self):
         for status in ("no_tags", "unsupported_structure", "save_failed", "reopen_failed",
                        "verification_failed", "source_changed", "invalid_boundary"):
             self.assertIn(STATUS_LABELS[status], format_result(engine.SplitResult(status, str(self.source))))
-        text = format_result(engine.SplitResult("single_tag_too_large", str(self.source),
-                             details=dict(tag_name="Heavy", bytes=10_500_000)))
-        self.assertIn("Heavy", text)
-        self.assertIn("10,500,000", text)
+        text = format_result(engine.SplitResult("invalid_output_count", str(self.source),
+                             details=dict(output_count=3, tag_count=1)))
+        self.assertIn("출력 개수", text)
 
     def test_failure_report_identifies_original_path(self):
         result = engine.SplitResult("save_failed", str(self.source), "Save failed")
@@ -226,7 +222,7 @@ class GuiTests(unittest.TestCase):
         self.dialog.file_table.selectRow(1)
         self.assertEqual(self.dialog.boundaries(), [3])
         a, b = self.approve_execute(True)
-        result = engine.SplitResult("manual_oversize", str(other))
+        result = engine.SplitResult("save_failed", str(other))
         with a, b, patch("split_dialog.engine.split_file", return_value=result) as split:
             self.dialog.execute()
             wait_dialog(self.dialog)
@@ -267,7 +263,7 @@ class GuiTests(unittest.TestCase):
         import main
         window = main.MainWindow()
         try:
-            self.assertEqual(window.btn_split.text(), "파일 용량 검사 및 분할 · 선택 0개")
+            self.assertEqual(window.btn_split.text(), "애니메이션 파일 분할 · 선택 0개")
             window.add_files([str(self.source)])
             window.file_list.item(0).setSelected(True)
             analysis = {str(self.source): [dict(name="attck", repeats=0)]}
@@ -406,10 +402,7 @@ class GuiTests(unittest.TestCase):
 
 
 def integration(executable, sample):
-    # Only this integration fixture uses the former 2 MB limit.
-    split = partial(engine.split_file, max_size=TEST_MAX_FILE_SIZE)
-    with patch.object(engine, "MAX_FILE_SIZE", TEST_MAX_FILE_SIZE), patch.object(engine, "split_file", split):
-        return _integration(executable, sample)
+    return _integration(executable, sample)
 
 
 def _integration(executable, sample):
@@ -437,13 +430,13 @@ def _integration(executable, sample):
             wait_dialog(dialog, 120)
         result = dialog.results[0]
         assert result.status == mode + "_success", result
-        assert all(o["bytes"] <= engine.MAX_FILE_SIZE and all(o["verification"].values()) for o in result.outputs)
+        assert all(all(o["verification"].values()) for o in result.outputs)
         assert engine.sha256(source) == before
         assert "검증 성공" in dialog.result_text.toPlainText()
         report.append(dict(mode=mode, outputs=result.outputs))
         if mode == "auto":
             small = engine.inspect_file(result.outputs[0]["path"], executable, include_small=True)
-            assert small.status == "not_needed" and small.details["tag_count"] == 30
+            assert small.status == "ready" and small.details["tag_count"] == 30
             assert small.details["frame_count"] == 190
         dialog.close()
     assert engine.sha256(sample) == before
