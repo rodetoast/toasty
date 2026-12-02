@@ -1,6 +1,6 @@
 # AsepriteTagMaster 개발 현황
 
-확인일 2026-12-01 · 기본 브랜치 `main` · [UI 개발 브랜치](https://github.com/rodetoast/toasty/tree/codex/tagmaster-ui-refresh-20261201) · [2차 구현 8597d1b](https://github.com/rodetoast/toasty/commit/8597d1b259d9ba1896d722364fe1937ab1ac19cb)
+확인일 2026-12-02 · 기본 브랜치 `main` · [UI 개발 브랜치](https://github.com/rodetoast/toasty/tree/codex/tagmaster-ui-refresh-20261201) · [피드백 구현 7a61ed2](https://github.com/rodetoast/toasty/commit/7a61ed2fb4c770a94f42c2246b1dfb0715b281d8)
 
 애니메이터가 Aseprite 태그 이름과 속성을 규칙에 맞춰 일괄 검수·수정합니다.
 
@@ -20,10 +20,11 @@
 19bb676의 분할/안정화 소스를 보존해 별도 개발 worktree에서 UI를 개선했습니다.
 원본 Desktop main/7263f8d 및 미커밋 작업은 그대로 유지했습니다. 새 EXE/ZIP은 만들지 않았습니다.
 
-**구현** 공통 테마, 파일 중심 메인·접이식 치환/로그, 읽기 전용 리포트와 선택 동기화,
+**1·2차 구현 이력** 공통 테마, 파일 중심 메인·접이식 치환/로그, 읽기 전용 리포트와 선택 동기화,
 사전 검색/기본 보호, 영구 사용자 오타 규칙, 제안 단어 등록·이번 검수 무시, 분할 프레임 막대,
 초기 소개 및 별도 설정. 이름·제품 아이콘·app_id·실행 파일명·기존 사용자 데이터 경로 유지.
-10MB 분할 엔진은 변경하지 않았습니다. 신규 규칙은 settings.json 추가 키로 저장합니다.
+당시에는 10MB 분할 엔진을 유지했습니다. 아래 12월 2일 정책이 이를 대체합니다.
+신규 규칙은 settings.json 추가 키로 저장합니다.
 
 **1차 검증** 신규 13 / GUI 23 / 엔진 52, 기존 안정성·오타 회귀 및 문법 검사 통과.
 Qt offscreen 100~200% 관련 검사, 실제 Aseprite CLI의 임시 복사본 분할/태그 저장/백업 검증,
@@ -39,6 +40,23 @@ Qt offscreen 100~200% 관련 검사, 실제 Aseprite CLI의 임시 복사본 분
 [2차 실제 화면](ui-reviews/southpaw-polish/README.md) · [상태 모델·출처·검증](UI_POLISH_IMPLEMENTATION.md).
 실제 EXE의 폰트/SVG 로딩은 빌드 제외 범위이므로 미검증입니다.
 
+**사용자 피드백 개선 (2026-12-02, 8b8b808 승인)** 10MB 제한을 폐지하고 자동 출력 개수
+N(기본 2, 파일별 동일 요청 유지)과 직접 태그 경계를 사용합니다. 태그 순서를 보존하며
+자동 계획은 프레임 수를 가깝게 나눕니다. 태그 부족/검증 실패는 공개하지 않으며 원본 보호·
+staging·기존 출력 거부는 유지합니다. 원본 옆 또는 고정 폴더 백업을 설정/저장 확인에서
+선택·유지하며 실제 SHA 검증 뒤에만 Lua 저장합니다. 고정 폴더의 동명 원본은 디렉터리별
+매핑으로 분리하고 백업 하위 트리만 입력에서 제외합니다. 태그 단어 바꾸기 안내·규칙 도움말·
+소개·설정 중복 제거와 표준 Windows 프레임의 DWM 다크 속성을 추가했습니다.
+[결정·규칙 감사·검증](USER_FEEDBACK_IMPLEMENTATION.md) ·
+[실제 Qt 화면과 검증 구분](ui-reviews/user-feedback-20261202/README.md).
+
+변경 엔진52/GUI23/UI13/polish11, 신규10 및 안정성/문법 검사 통과. 신규10·GUI23은
+200% Qt 배율에서도 통과했습니다. 실제 임시 복사본 자동3개·직접4개 분할 및 고정 백업
+저장·재열기·픽셀/태그/Duration 검증, 원본 SHA 불변 확인. Windows Qt 창9종의 DWM
+다크 속성을 실제 조회했습니다(완전한 수동 시각 검수 아님). 기본 사전/교정 정책은 그대로이며
+의심 단어·AttackEnd/Attack_End·Loop 인식 확대 여부는 사용자 결정 대기입니다.
+원본 Desktop dirty 작업/기존 실행 앱·운영 배포를 변경하지 않았습니다.
+
 **이력** 설계 자료 등록 당시에는 구현 전이었으며, 이후 사용자 승인으로 위 개발 브랜치에서 구현했습니다.
 [담당 GPT 인계 및 화면별 적용 참고](design-references/southpaw-ui-refresh/README.md).
 
@@ -46,8 +64,8 @@ Qt offscreen 100~200% 관련 검사, 실제 Aseprite CLI의 임시 복사본 분
 
 README의 main.py 실행, create_build_info.py 및 AsepriteTagMaster.spec 빌드 절차를 따릅니다. [공통 배포 절차](https://github.com/rodetoast/southpaw-development-hub/blob/main/docs/RELEASE_GUIDE.md)
 
-**다음 단계/미검증** GPT의 커밋 고정 이미지 검토와 독립 Windows의 물리 입력/네이티브 창·DPI,
-실제 >10MB 샘플 및 새 오타 규칙의 실사용 확인. 소스 테스트를 EXE·직원 업데이트 검증으로
+**다음 단계/미검증** GPT의 커밋 고정 이미지 검토와 독립 Windows 물리 입력/네이티브 창 시각·DPI,
+큰 실제 리소스 성능, 네트워크/실제 ACL 백업 및 새 오타 규칙 실사용 확인. 소스 테스트를 EXE·직원 업데이트 검증으로
 간주하지 않습니다. 새 버전·빌드·패키징·운영 배포는 별도 승인 후 진행합니다.
 
 [README.md](https://github.com/rodetoast/toasty/blob/08d15a900fc05f4c8fe45539114c15435b1c4ed1/README.md) · [AsepriteTagMaster.spec](https://github.com/rodetoast/toasty/blob/08d15a900fc05f4c8fe45539114c15435b1c4ed1/AsepriteTagMaster.spec) · [개발 허브 요약](https://github.com/rodetoast/southpaw-development-hub/blob/main/projects/tag-master.md)
