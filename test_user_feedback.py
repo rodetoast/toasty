@@ -146,11 +146,11 @@ class FeedbackTests(unittest.TestCase):
         self.assertEqual(calls[:2], [20,19])
         self.assertFalse(set_dark_caption_handle(123, lambda *args:1))
 
-    def test_existing_correction_policy_audit(self):
-        expected = {'idle':'Idle','attack_end':'Attack_End','Attack__End':'Attack_End',
+    def test_correction_policy_examples(self):
+        expected = {'idle':'Idle','attack_end':'Attack_End','Attack__End':'Attack__End',
                     'attackEnd':'AttackEnd','attack01':'Attack01','Idle(Loop)':'Idle_(Loop)',
-                    'Idle_loop':'Idle_Loop','backt':'Backt','mutantl':'Mutantl','deactive':'Deactive',
-                    'ultskill':'Ultskill','colorchange':'Colorchange'}
+                    'Idle_loop':'Idle_Loop','backt':'Back','mutantl':'Mutant','deactive':'deactive',
+                    'ultskill':'ultskill','colorchange':'colorchange'}
         for original, target in expected.items():
             with self.subTest(original=original):
                 self.assertEqual(m.format_tag_name(original,m.DEFAULT_DICTIONARY)[0], target)

@@ -8,7 +8,7 @@ from ui_theme import line_icon, ASSETS
 
 RULE_EXAMPLES = (
     ('01', '이름 형식 통일', 'attack_end', 'Attack_End',
-     '이름을 같은 형식으로 맞춰 함께 작업할 때 알아보기 쉽게 합니다. 각 단어의 첫 글자를 대문자로 정리하며, 모든 단어 사이에 밑줄을 새로 넣지는 않습니다.'),
+     '단어 첫 글자를 대문자로 정리합니다. 숫자와 기존 밑줄은 그대로 두며, 등록된 복합어와 약어는 허용합니다.'),
     ('02', '잘못된 단어 교정', 'Attck_Start', 'Attack_Start',
      '등록된 오타 규칙으로 잘못 입력한 단어를 찾습니다. 정상 단어 사전에 있는 단어는 보호합니다. 확실하지 않은 스펠링 제안은 직접 확인한 뒤 선택하세요.'),
     ('03', '반복 애니메이션 설정', 'Idle(Loop) · Repeat 0', 'Idle_(Loop) · Repeat 1',
@@ -131,6 +131,8 @@ class HelpContent(QWidget):
             row.addLayout(column,1)
             layout.addLayout(row)
         layout.addWidget(text('같은 항목에 스펠링 제안이나 충돌이 함께 있으면 기본 선택되지 않거나 적용이 차단됩니다. 정상 단어 등록은 확인 후 저장·재검수하며, 이번 검수 무시는 현재 리포트에만 적용됩니다.','muted'))
+        layout.addWidget(text('표기 확인 필요','section'))
+        layout.addWidget(text('Colorchange는 ColorChange, Ultskill은 UltSkill을 검토하세요. Deactive는 상태(Inactive)인지 동작(Deactivate)인지 확인하세요. 선택 전에는 적용되지 않으며, 기존 표기 유지나 이번 태그 건너뛰기도 가능합니다.','muted'))
         layout.addWidget(text('선택한 변경만 백업 검증 후 원본에 저장합니다.','success'))
         layout.addWidget(text('백업을 확인할 수 없는 파일은 저장하지 않습니다. 저장 후 태그를 다시 확인합니다.','muted'))
 

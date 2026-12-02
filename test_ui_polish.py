@@ -76,7 +76,7 @@ class PolishTests(unittest.TestCase):
         dialog = m.ReportDialog(self.window, analysis, m.load_dictionary())
         self.assertIn('Repeat: 7 → 1', dialog.table.item(0, 3).text())
         self.assertIn('Repeat: 미확인 → 1', dialog.table.item(1, 3).text())
-        self.assertIn('수정 후보 3', dialog.metric_label.text())
+        self.assertIn('검수 항목 3', dialog.metric_label.text())
         self.assertFalse(dialog.register_word_button.isEnabled())
         dialog.table.setCurrentCell(2, 2)
         self.assertTrue(dialog.register_word_button.isEnabled())

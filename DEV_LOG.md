@@ -98,3 +98,11 @@ DWM 다크 캡션을 추가했다. [전체 결정/검증/미검증](docs/USER_FE
 추가했다. 실제 합성 및 기존 임시 복사본 통과; 호스트가 출력 내부 태그 순서를 바꾸면
 미공개. [검증 상세](docs/NESTED_TAG_SPLIT_IMPLEMENTATION.md) ·
 [실제 화면](docs/ui-reviews/nested-tag-split/README.md). 버전·빌드·운영 변경 없음.
+
+### 태그 검수 정확도 — 2026-12-02
+
+f21d9d2에서 기본 사전 중복·확정 오타를 정리하고 사용자 사전 호환을 유지했다. 숫자·밑줄과
+특수 표기를 보호하며 애매한 표기는 리포트에서 변경/유지/건너뛰기를 결정한다.
+[전후 및 검증](docs/TAG_REVIEW_ACCURACY.md) · [실제 화면](docs/ui-reviews/tag-review-accuracy/README.md).
+관련59개+200%6개·안정성·실제 합성 복사본 재열기/백업 검증 통과. 중첩 수동 검증 보류,
+버전/빌드/운영 변경 없음.

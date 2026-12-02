@@ -17,7 +17,7 @@ from PyQt6.QtWidgets import (QApplication, QMainWindow, QLabel, QVBoxLayout,
                              QCheckBox, QScrollArea)
 from PyQt6.QtCore import Qt, QThread, QUrl, pyqtSignal, QTimer
 from PyQt6.QtGui import QColor, QDesktopServices, QShortcut, QKeySequence
-from PyQt6.QtWidgets import QGridLayout, QAbstractItemView, QInputDialog, QMenu
+from PyQt6.QtWidgets import QGridLayout, QAbstractItemView, QInputDialog, QMenu, QComboBox
 from dictionary_rules import WordDictionary, validate_typo_rules
 from split_dialog import SplitDialog
 from split_engine import collect_input_files
@@ -58,13 +58,20 @@ LOOP_REPEAT_ISSUE = "Loop 속성(Repeat) 누락"
 CORRECTION_NONE = "none"
 CORRECTION_EXPLICIT_TYPO = "explicit_typo"
 CORRECTION_FUZZY_SUGGESTION = "fuzzy_suggestion"
+AMBIGUOUS_ISSUE = "표기 확인 필요"
+LEGACY_TYPO_WORDS = {"backt", "mutantl"}
+AMBIGUOUS_SPELLINGS = {
+    "colorchange": ("복합어 표기를 확인하세요.", ("ColorChange",)),
+    "ultskill": ("축약어와 단어의 경계를 확인하세요.", ("UltSkill",)),
+    "deactive": ("비활성 상태는 Inactive, 비활성화 동작은 Deactivate입니다.", ("Inactive", "Deactivate")),
+}
 DEFAULT_DICTIONARY = [
     # 기존 추출된 핵심 단어들
     "Attack", "Ready", "Groggy", "End", "(Loop)", "Channeling", "Break", "Idle", "Walk", "Run", 
     "Jump", "Fall", "Hit", "Dead", "Skill", "Ultimate", "Phase", "Start", "Intro", "Outro", 
     "Chase", "Dash", "Active", "Combo", "Recovery", "Swap", "Action", "Trait", "Charging", 
-    "Finish", "Turn", "Axe", "Swing", "Front", "Back", "Power", "Wave", "Backt", "Heft", 
-    "Grind", "Stomp", "First", "Second", "Overdrive", "Colorchange", "Lightning", "Orb", 
+    "Finish", "Turn", "Axe", "Swing", "Front", "Back", "Power", "Wave", "Heft",
+    "Grind", "Stomp", "First", "Second", "Overdrive", "Lightning", "Orb",
     "Thunder", "Riding", "Flip", "Loop", "Scratch", "Aerial", "Down", "Raise", "Move", 
     "Smash", "Fire", "Ball", "Crush", "Slough", "Vomit", "Deactive", "Land", "Airborne", 
     "Rise", "Teleport", "Soul", "Guard", "Bomb", "Rush", "Final", "Full", "Double", "Slash", 
@@ -73,8 +80,8 @@ DEFAULT_DICTIONARY = [
     "Dive", "Throw", "Punish", "Thrust", "Counter", "Landing", "Stand", "Cloak", "Off", 
     "Ascend", "Gather", "Casting", "Get", "Weapon", "Human", "Rising", "Call", "Horse", 
     "Chopping", "Tackle", "Uppercut", "Roar", "Mob", "Grab", "Success", "Fail", "Drop", 
-    "Explosion", "Destroyed", "Normal", "Mutant", "Shop", "Boss", "Gate", "Mutantl", 
-    "Bloodlust", "Calm", "Enter", "Main", "Ultskill", "Exit",
+    "Explosion", "Destroyed", "Normal", "Mutant", "Shop", "Boss", "Gate",
+    "Bloodlust", "Calm", "Enter", "Main", "Exit",
     
     # [새롭게 대량 추가된 게임 개발용 단어 사전]
     # 애니메이션 상태 / 전환 / 기본 행동
@@ -82,13 +89,13 @@ DEFAULT_DICTIONARY = [
     "Flinch", "Parry", "Dodge", "Evade", "Roll", "Slide", "Hover", "Fly", "Crouch", "Crawl", 
     "Climb", "Swim", "Spawn", "Despawn", "Die", "Revive", "Resurrect", "Sleep", "Wake",
     "Stop", "Go", "Play", "Pause", "Resume", "Skip", "Next", "Prev", "Previous", "Clear",
-    "Block", "Avoid", "Escape", "Catch", "Hold", "Drop", "Pull", "Push", "Lift", "Throw",
+    "Block", "Avoid", "Escape", "Catch", "Hold", "Pull", "Push", "Lift",
     
     # 신체 부위 / 방향 / 위치
     "Head", "Body", "Arm", "Leg", "Hand", "Foot", "Left", "Right", "Top", "Bottom", 
     "Upper", "Lower", "Forward", "Backward", "Center", "Core", "Tail", "Wing", "Horn",
-    "Eye", "Eye", "Mouth", "Face", "Neck", "Chest", "Back", "Shoulder", "Knee", "Toe",
-    "Up", "Down", "Mid", "Middle", "Side", "Edge", "Corner", "Inside", "Outside",
+    "Eye", "Mouth", "Face", "Neck", "Chest", "Shoulder", "Knee", "Toe",
+    "Up", "Mid", "Middle", "Side", "Edge", "Corner", "Inside", "Outside",
     
     # 무기 / 장비 / 도구
     "Sword", "Shield", "Bow", "Arrow", "Gun", "Rifle", "Spear", "Dagger", "Staff", 
@@ -99,19 +106,30 @@ DEFAULT_DICTIONARY = [
     "Ice", "Water", "Wind", "Earth", "Nature", "Poison", "Toxic", "Venom", "Light", "Holy",
     "Dark", "Shadow", "Magic", "Spell", "Aura", "Barrier", "Heal", "Buff", "Debuff",
     "Burst", "Spark", "Smoke", "Dust", "Blood", "Gore", "Impact", "Hitbox", "Hurtbox",
-    "Fireball", "Frost", "Flame", "Lightning", "Shock", "Burn", "Freeze", "Slow", "Haste",
+    "Fireball", "Frost", "Flame", "Shock", "Burn", "Freeze", "Slow", "Haste",
     
     # UI 및 시스템 / 기타
     "Icon", "Cursor", "Select", "Click", "Press", "Release", "Drag", 
     "Open", "Close", "Show", "Hide", "Fade", "Zoom", "Pan", "Scroll", "Alert", "Warning",
     "Base", "Effect", "FX", "VFX", "SFX", "Particle", "Spine", "Skeletal", "Sprite",
     "Menu", "Button", "Text", "Font", "Label", "Title", "Window", "Panel", "Tab", "Slot",
-    "Level", "Stage", "Room", "Area", "Zone", "Map", "World", "Quest", "Task", "Mission"
+    "Level", "Stage", "Room", "Area", "Zone", "Map", "World", "Quest", "Task", "Mission",
+    "Assist", "Dual", "Extra", "Leader", "Chivalry", "Just", "Strike", "Diagonal", "Horizontal",
+    "Leftward", "Rightward", "Rotate", "Rotation", "Spin", "Clockwise", "Counterclockwise",
+    "Sprint", "Retreat", "Advance", "Strafe", "Leap", "Animation", "Motion", "Frame", "Pose", "Keyframe",
+    "Charge", "Charged", "Kick", "Punch", "Bash", "Damage", "Damaged", "Injured", "Death", "Hurt",
+    "Inactive", "Defense", "Defence", "Defend", "Reflect", "Absorb", "Scythe", "Katana", "Rapier",
+    "Greatsword", "Crossbow", "Electric", "Blizzard", "Tornado", "Earthquake", "Shockwave",
+    "Cyclone", "Eruption", "Transform", "Transformation", "Awaken", "Awakening", "Finger", "Palm",
+    "Fist", "Elbow", "Heel", "Claw", "Jaw", "Prepare", "Preparation", "Recoil", "Ult",
+    "HP", "MP", "UI", "NPC", "AoE", "ATK", "DEF", "ColorChange", "UltSkill",
 ]
 DEFAULT_TYPO_CORRECTIONS = {
     "attck": "Attack",
     "recovry": "Recovery",
     "chanelling": "Channeling",
+    "backt": "Back",
+    "mutantl": "Mutant",
 }
 
 def get_version_text():
@@ -132,33 +150,50 @@ def format_about_message():
         "- 저장 완료 요약"
     )
 
+def merge_dictionary(words):
+    return normalize_words(DEFAULT_DICTIONARY + [
+        word for word in words if str(word).strip().casefold() not in LEGACY_TYPO_WORDS])
+
+
 def load_dictionary():
     if os.path.exists(DICT_FILE_PATH):
         try:
             with open(DICT_FILE_PATH, 'r', encoding='utf-8') as f:
                 data = json.load(f)
                 if isinstance(data, list):
-                    return dictionary_with_rules(normalize_words(DEFAULT_DICTIONARY + data))
+                    return dictionary_with_rules(merge_dictionary(data))
         except Exception as e:
             write_error_log("Failed to load custom dictionary; using defaults.", e)
-    return dictionary_with_rules(normalize_words(DEFAULT_DICTIONARY))
+    return dictionary_with_rules(merge_dictionary([]))
 
 
 def dictionary_with_rules(words):
     raw = load_settings().get("typo_corrections", {})
     try:
-        rules = validate_typo_rules(list(raw.items()), words, DEFAULT_TYPO_CORRECTIONS) if isinstance(raw, dict) else {}
+        dormant = dormant_typo_rules(raw, words)
+        rules = validate_typo_rules([(key, value) for key, value in raw.items() if key not in dormant],
+                                    words, DEFAULT_TYPO_CORRECTIONS) if isinstance(raw, dict) else {}
     except ValueError as exc:
         write_error_log("Invalid user typo rules; rules ignored.", exc)
         rules = {}
     return WordDictionary(words, rules)
 
 
+def dormant_typo_rules(raw, words):
+    """Keep saved rules that are shadowed by the updated vocabulary on disk."""
+    if not isinstance(raw, dict):
+        return {}
+    normal = {word.casefold() for word in words}
+    return {key: value for key, value in raw.items()
+            if key.casefold() in normal or (key.casefold() in LEGACY_TYPO_WORDS and
+               isinstance(value, str) and value.casefold() != DEFAULT_TYPO_CORRECTIONS[key.casefold()].casefold())}
+
+
 def save_lexicon(words, rules):
-    words = normalize_words(DEFAULT_DICTIONARY + list(words))
+    words = merge_dictionary(words)
     rules = validate_typo_rules(list(rules.items()), words, DEFAULT_TYPO_CORRECTIONS)
     settings = load_settings()
-    settings["typo_corrections"] = rules
+    settings["typo_corrections"] = {**dormant_typo_rules(settings.get("typo_corrections"), words), **rules}
     paths = [DICT_FILE_PATH, SETTINGS_FILE_PATH]
     originals = {p: Path(p).read_bytes() if os.path.exists(p) else None for p in paths}
     staged = []
@@ -187,7 +222,8 @@ def save_lexicon(words, rules):
                 os.unlink(temp)
 
 def save_dictionary(words_list):
-    normalized_words = normalize_words(words_list)
+    normalized_words = normalize_words(w for w in words_list
+                                       if str(w).strip().casefold() not in LEGACY_TYPO_WORDS)
     with open(DICT_FILE_PATH, 'w', encoding='utf-8') as f:
         json.dump(normalized_words, f, indent=4, ensure_ascii=False)
 
@@ -265,9 +301,9 @@ def describe_subprocess_failure(cmd, result, file_path=None):
     ]
     return "\n".join(lines)
 
-def correct_spelling_detailed(word, custom_dict, threshold=85, margin=8):
+def correct_spelling_detailed(word, custom_dict, threshold=85, margin=8, *, allow_fuzzy=True, lookup=None):
     word_lower = word.lower()
-    dict_lower = {w.lower(): w for w in custom_dict}
+    dict_lower = lookup if lookup is not None else {w.lower(): w for w in custom_dict if w.lower() not in LEGACY_TYPO_WORDS}
     
     if word_lower in dict_lower:
         return dict_lower[word_lower], CORRECTION_NONE
@@ -284,8 +320,8 @@ def correct_spelling_detailed(word, custom_dict, threshold=85, margin=8):
         if word_lower in user_rules:
             return typo_target, CORRECTION_EXPLICIT_TYPO
 
-    if len(word) <= 2:
-        return word.capitalize(), CORRECTION_NONE
+    if not allow_fuzzy or word.isupper() or len(word) <= 2:
+        return word[:1].upper() + word[1:], CORRECTION_NONE
 
     choices = list(dict_lower.keys())
     matches = process.extract(word_lower, choices, scorer=fuzz.ratio, limit=2)
@@ -317,10 +353,36 @@ def format_tag_name(name, custom_dict):
     details = format_tag_name_details(name, custom_dict)
     return details['name'], details['is_loop'], bool(details['correction_types'])
 
-def format_tag_name_details(name, custom_dict):
+def format_tag_name_details(name, custom_dict, review_choices=None):
     is_loop = False
     correction_types = set()
     suggestions = []
+    reviews = {}
+    lookup = {w.lower(): w for w in custom_dict if w.lower() not in LEGACY_TYPO_WORDS}
+    review_choices = review_choices or {}
+
+    def fix(word, *, simple=False):
+        key = word.lower()
+        if key in AMBIGUOUS_SPELLINGS:
+            reason, alternatives = AMBIGUOUS_SPELLINGS[key]
+            if key == 'deactive' or word not in alternatives:
+                reviews[key] = dict(word=word, reason=reason, alternatives=alternatives)
+                choice = review_choices.get(key)
+                return choice if choice in alternatives else word
+        corrected, kind = correct_spelling_detailed(word, custom_dict, allow_fuzzy=simple, lookup=lookup)
+        if kind != CORRECTION_NONE:
+            correction_types.add(kind)
+            if kind == CORRECTION_FUZZY_SUGGESTION:
+                suggestions.append(dict(word=word, replacement=corrected))
+            return corrected
+        if key in lookup:
+            return corrected
+        if simple and word.islower() and len(word) >= 6 and key not in getattr(custom_dict, 'ignored_words', ()):
+            pieces = wordninja.split(word)
+            if len(pieces) > 1 and ''.join(pieces) == word and all(len(p) >= 3 and p in lookup and
+                                                                   p not in AMBIGUOUS_SPELLINGS for p in pieces):
+                return ''.join(lookup[p] for p in pieces)
+        return word[:1].upper() + word[1:]
     
     if "_(Loop)" in name:
         is_loop = True
@@ -329,53 +391,22 @@ def format_tag_name_details(name, custom_dict):
         is_loop = True
         name = name.replace("(Loop)", "")
         
-    parts = name.split('_')
-    formatted_parts = []
-    
-    for part in parts:
-        if not part:
-            continue
-        
-        # 1. Split by CamelCase/PascalCase First
-        sub_words = re.findall(r'[A-Z]?[a-z]+|[A-Z]+(?=[A-Z][a-z]|\d|\W|$)|\d+', part)
-        if not sub_words:
-            sub_words = [part]
-            
-        final_sub_words = []
-        for sw in sub_words:
-            # 1. 먼저 전체 단어에 대해 스펠링 교정을 시도합니다
-            corrected_sw, correction_type = correct_spelling_detailed(sw, custom_dict)
-            
-            if correction_type != CORRECTION_NONE:
-                correction_types.add(correction_type)
-                final_sub_words.append(corrected_sw)
-                if correction_type == CORRECTION_FUZZY_SUGGESTION:
-                    suggestions.append({'word': sw, 'replacement': corrected_sw})
-            elif sw.lower() in getattr(custom_dict, "ignored_words", set()):
-                final_sub_words.append(sw.capitalize())
-            elif sw.lower() in {w.lower() for w in custom_dict}:
-                final_sub_words.append(corrected_sw)
-            elif sw.islower() and len(sw) >= 4:
-                # 2. 스펠링 교정이 안 되었고, 전부 소문자라면 wordninja로 쪼개기 시도
-                split_sw = wordninja.split(sw)
-                
-                if len(split_sw) > 1:
-                    for w in split_sw:
-                        corrected_w, correction_type_w = correct_spelling_detailed(w, custom_dict)
-                        if correction_type_w != CORRECTION_NONE:
-                            correction_types.add(correction_type_w)
-                            if correction_type_w == CORRECTION_FUZZY_SUGGESTION:
-                                suggestions.append({'word': w, 'replacement': corrected_w})
-                        final_sub_words.append(corrected_w)
-                else:
-                    final_sub_words.append(sw[0].upper() + sw[1:])
-            else:
-                # 3. 그 외의 경우 단순히 첫 글자만 대문자로 처리
-                final_sub_words.append(sw[0].upper() + sw[1:])
-                
-        formatted_parts.append("".join(final_sub_words))
-        
-    final_name = "_".join(formatted_parts)
+    def format_part(part):
+        if not re.fullmatch(r'[A-Za-z0-9]+', part):
+            return part  # Do not guess the meaning of punctuation or non-ASCII names.
+        key = part.lower()
+        if key in lookup or key in AMBIGUOUS_SPELLINGS:
+            return fix(part)
+        if not part.isalpha():
+            # Preserve the identifier from the first digit, including suffix casing.
+            leading = re.match(r'[A-Za-z]+', part)
+            return fix(leading[0]) + part[leading.end():] if leading else part
+        words = re.findall(r'[A-Z]?[a-z]+|[A-Z]+(?=[A-Z][a-z]|$)', part)
+        if len(words) > 1 and ''.join(words) == part:
+            return ''.join(fix(word) for word in words)
+        return fix(part, simple=True)
+
+    final_name = "_".join(map(format_part, name.split('_')))
     if is_loop:
         final_name += "_(Loop)"
         
@@ -384,6 +415,7 @@ def format_tag_name_details(name, custom_dict):
         'is_loop': is_loop,
         'correction_types': correction_types,
         'suggestions': suggestions,
+        'reviews': reviews,
     }
 
 class AnalysisThread(QThread):
@@ -573,25 +605,36 @@ end
 
 from ui_workspace import DictionaryDialog as DictEditorDialog
 
-def build_report_entries(analysis_data, custom_dict, replace_pairs=None):
+def build_report_entries(analysis_data, custom_dict, replace_pairs=None, review_choices=None, skipped=None):
     replace_pairs = replace_pairs or []
     entries = []
+    review_choices = review_choices or {}
+    skipped = skipped or set()
 
     for file_path, tags in analysis_data.items():
         file_entries = []
         final_names = []
 
-        for tag in tags:
+        for index, tag in enumerate(tags):
+            entry_key = (file_path, index)
             original_name = tag['name']
             intermediate_name = original_name
             for f_str, r_str in replace_pairs:
                 intermediate_name = intermediate_name.replace(f_str, r_str)
 
+            decisions = review_choices.get(entry_key, {})
             details = format_tag_name_details(intermediate_name, custom_dict)
-            new_name = details['name']
+            decisions = {key: value for key, value in decisions.items() if key in details['reviews']
+                         and (value == "" or value in details['reviews'][key]['alternatives'])}
+            new_name = (format_tag_name_details(intermediate_name, custom_dict, decisions)['name']
+                        if any(decisions.values()) else details['name'])
             is_loop = details['is_loop']
             correction_types = details['correction_types']
             set_repeat = is_loop and tag.get('repeats') != 1
+            reviews = details['reviews']
+            pending = bool(reviews.keys() - decisions.keys())
+            if entry_key in skipped:
+                new_name, set_repeat = original_name, False
             final_name = new_name if (original_name != new_name or set_repeat) else original_name
             final_names.append(final_name)
 
@@ -602,10 +645,13 @@ def build_report_entries(analysis_data, custom_dict, replace_pairs=None):
                 issues.append(EXPLICIT_TYPO_ISSUE)
             if CORRECTION_FUZZY_SUGGESTION in correction_types:
                 issues.append(FUZZY_SUGGESTION_ISSUE)
-            if not correction_types and intermediate_name != new_name:
+            if not correction_types and intermediate_name != details['name']:
                 issues.append(NAMING_ISSUE)
             if set_repeat:
                 issues.append(LOOP_REPEAT_ISSUE)
+            if reviews:
+                issues.append(AMBIGUOUS_ISSUE)
+            has_changes = original_name != new_name or set_repeat
 
             file_entries.append({
                 'file_path': file_path,
@@ -613,9 +659,15 @@ def build_report_entries(analysis_data, custom_dict, replace_pairs=None):
                 'new_name': new_name,
                 'set_repeat': set_repeat,
                 'issues': issues,
-                'checked': FUZZY_SUGGESTION_ISSUE not in issues,
+                'checked': has_changes and not pending and FUZZY_SUGGESTION_ISSUE not in issues,
                 'suggestions': details['suggestions'],
                 'repeat_before': tag.get('repeats'),
+                'key': entry_key,
+                'reviews': reviews,
+                'pending': pending,
+                'skipped': entry_key in skipped,
+                'review_changed': any(decisions.values()),
+                'has_changes': has_changes,
             })
 
         duplicate_names = {
@@ -642,9 +694,14 @@ def count_report_issues(entries):
             issue_counts[issue] = issue_counts.get(issue, 0) + 1
     return issue_counts
 
+def can_apply_entry(entry):
+    return (COLLISION_ISSUE not in entry['issues'] and not entry.get('pending')
+            and not entry.get('skipped') and entry.get('has_changes', True))
+
+
 def build_report_summary(analysis_data, entries, analysis_failures=None):
     analysis_failures = analysis_failures or []
-    applicable_entries = [entry for entry in entries if COLLISION_ISSUE not in entry['issues']]
+    applicable_entries = [entry for entry in entries if can_apply_entry(entry)]
     return {
         'file_count': len(analysis_data),
         'tag_count': count_tags(analysis_data),
@@ -665,6 +722,7 @@ def format_report_summary_text(summary):
         NAMING_ISSUE,
         EXPLICIT_TYPO_ISSUE,
         FUZZY_SUGGESTION_ISSUE,
+        AMBIGUOUS_ISSUE,
         LOOP_REPEAT_ISSUE,
         COLLISION_ISSUE,
         REPLACE_ISSUE,
@@ -782,6 +840,8 @@ class ReportDialog(QDialog):
         self.entries = entries if entries is not None else build_report_entries(analysis_data, custom_dict, self.replace_pairs)
         self.analysis_failures = analysis_failures or []
         self.modifications_to_apply = {} 
+        self.review_choices = {}
+        self.skipped_review = set()
         self.checkboxes = []
         self.issue_types_found = set()
 
@@ -845,6 +905,26 @@ class ReportDialog(QDialog):
         suggestion_actions.addStretch()
         layout.addLayout(suggestion_actions)
         layout.addWidget(label("스펠링 제안 행 선택 → 단어 등록 또는 이번 검수만 무시 · 등록 후 재검수/선택 초기화", "muted"))
+        self.review_panel = QWidget()
+        review_layout = QVBoxLayout(self.review_panel)
+        review_layout.setContentsMargins(0, 0, 0, 0)
+        review_row = QHBoxLayout()
+        self.review_term = QComboBox()
+        self.review_term.setAccessibleName("확인할 표기")
+        self.review_choice = QComboBox()
+        self.review_choice.setAccessibleName("이번 작업의 표기 선택")
+        self.review_skip = button("이번 태그 건너뛰기", self.toggle_review_skip)
+        for widget in (self.review_term, self.review_choice, self.review_skip):
+            review_row.addWidget(widget, 1)
+        review_layout.addLayout(review_row)
+        self.review_hint = label("표기 확인이 필요한 행에서 변경 후보, 기존 표기 유지 또는 건너뛰기를 선택하세요.", "muted")
+        layout.addWidget(self.review_hint)
+        self.review_note = label("", "muted")
+        self.review_note.setTextFormat(Qt.TextFormat.PlainText)
+        review_layout.addWidget(self.review_note)
+        layout.addWidget(self.review_panel)
+        self.review_term.currentIndexChanged.connect(self.sync_review_choices)
+        self.review_choice.activated.connect(self.choose_review)
         self.sync_suggestion_actions()
 
         btn_layout = QHBoxLayout()
@@ -873,11 +953,15 @@ class ReportDialog(QDialog):
             chk_layout = QHBoxLayout(chk_widget)
             chk_box = QCheckBox()
             chk_box.setAccessibleName(f"{os.path.basename(entry['file_path'])}: {entry['old_name']} → {entry['new_name']} 적용")
-            chk_box.setChecked(entry['checked'])
+            applicable = can_apply_entry(entry)
+            chk_box.setChecked(entry['checked'] and applicable)
             is_collision = COLLISION_ISSUE in entry['issues']
+            chk_box.setEnabled(applicable)
             if is_collision:
                 chk_box.setEnabled(False)
                 chk_box.setToolTip("이름 충돌 위험 항목은 안전을 위해 적용할 수 없습니다.")
+            elif entry.get('pending'):
+                chk_box.setToolTip("표기 확인을 마치면 적용 여부를 선택할 수 있습니다.")
             chk_layout.addWidget(chk_box)
             chk_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
             chk_layout.setContentsMargins(0,0,0,0)
@@ -894,7 +978,8 @@ class ReportDialog(QDialog):
                 'new_name': entry['new_name'],
                 'set_repeat': entry['set_repeat'],
                 'issues': issue_text,
-                'is_collision': is_collision
+                'is_collision': is_collision,
+                'applicable': applicable,
             })
 
             self.table.setItem(row_idx, 1, QTableWidgetItem(os.path.basename(entry['file_path'])))
@@ -909,8 +994,13 @@ class ReportDialog(QDialog):
             new_item.setForeground(QColor("#C5B6FF"))
             self.table.setItem(row_idx, 3, new_item)
 
-            issue_item = QTableWidgetItem(issue_text + ("\n결과 태그명 중복 · 적용 불가" if is_collision else ""))
-            issue_item.setForeground(QColor("#F29A9A" if is_collision else "#FFD29B" if FUZZY_SUGGESTION_ISSUE in entry['issues'] else "#B7B9CB"))
+            review_status = ("\n이번 작업에서 건너뜀" if entry.get('skipped') else
+                             "\n미확인 · 적용 안 함" if entry.get('pending') else
+                             "\n이번 변경 선택" if entry.get('review_changed') else
+                             "\n기존 표기 유지" if entry.get('reviews') else "")
+            issue_item = QTableWidgetItem(issue_text + ("\n결과 태그명 중복 · 적용 불가" if is_collision else review_status))
+            issue_item.setForeground(QColor("#F29A9A" if is_collision else "#FFD29B" if
+                                      set(entry['issues']) & {FUZZY_SUGGESTION_ISSUE, AMBIGUOUS_ISSUE} else "#B7B9CB"))
             self.table.setItem(row_idx, 4, issue_item)
             for col in (2, 3, 4):
                 self.table.item(row_idx, col).setToolTip(self.table.item(row_idx, col).text())
@@ -919,7 +1009,7 @@ class ReportDialog(QDialog):
 
     def create_filter_checkboxes(self):
         self.chk_all = QCheckBox("전체")
-        enabled_items = [item for item in self.checkboxes if not item.get('is_collision')]
+        enabled_items = [item for item in self.checkboxes if item['applicable']]
         self.chk_all.setChecked(bool(enabled_items) and all(item['checkbox'].isChecked() for item in enabled_items))
         self.chk_all.setStyleSheet("font-weight: bold;")
         self.chk_all.stateChanged.connect(self.toggle_all)
@@ -939,7 +1029,7 @@ class ReportDialog(QDialog):
 
     def update_summary(self):
         summary = build_report_summary(self.analysis_data, self.entries, self.analysis_failures)
-        self.metric_label.setText(f"수정 후보 {summary['entry_count']}  ·  확인 필요 {summary['issue_counts'].get(FUZZY_SUGGESTION_ISSUE, 0)}  ·  충돌 차단 {summary['collision_count']}")
+        self.metric_label.setText(f"검수 항목 {summary['entry_count']}  ·  표기 미확인 {sum(bool(e.get('pending')) and not e.get('skipped') for e in self.entries)}  ·  스펠링 제안 {summary['issue_counts'].get(FUZZY_SUGGESTION_ISSUE, 0)}  ·  충돌 차단 {summary['collision_count']}")
         self.metric_detail.setText(f"분석 파일 {summary['file_count']}개 · 태그 {summary['tag_count']}개 · 분석 실패 {summary['analysis_failure_count']}개")
         self.summary_label.setText(format_report_summary_text(summary))
 
@@ -954,9 +1044,72 @@ class ReportDialog(QDialog):
         if hasattr(self, 'register_word_button'):
             self.register_word_button.setEnabled(available)
             self.ignore_word_button.setEnabled(available)
-            
+        if hasattr(self, 'review_panel'):
+            entry = self.selected_review_entry()
+            self.review_panel.setVisible(bool(entry))
+            self.review_hint.setVisible(not entry and any(e.get('reviews') for e in self.entries))
+            self.review_term.blockSignals(True)
+            self.review_term.clear()
+            if entry:
+                terms = entry['reviews']
+                for key, info in terms.items():
+                    self.review_term.addItem(info['word'], key)
+                preferred = getattr(self, '_active_review_term', None)
+                index = self.review_term.findData(preferred)
+                if index >= 0:
+                    self.review_term.setCurrentIndex(index)
+            self.review_term.blockSignals(False)
+            self.sync_review_choices()
+
+    def selected_review_entry(self):
+        row = self.table.currentRow()
+        if 0 <= row < len(self.entries) and self.entries[row].get('reviews'):
+            return self.entries[row]
+        return None
+
+    def sync_review_choices(self, *_):
+        entry = self.selected_review_entry()
+        term = self.review_term.currentData()
+        if not entry or term not in entry['reviews']:
+            return
+        info = entry['reviews'][term]
+        self.review_choice.clear()
+        self.review_choice.addItem("미확인 · 적용 안 함", None)
+        self.review_choice.addItem("기존 표기 유지", "")
+        for candidate in info['alternatives']:
+            self.review_choice.addItem(f"이번 변경: {candidate}", candidate)
+        chosen = self.review_choices.get(entry['key'], {}).get(term)
+        self.review_choice.setCurrentIndex(max(0, self.review_choice.findData(chosen)))
+        self.review_choice.setEnabled(not entry['skipped'])
+        self.review_skip.setText("건너뛰기 취소" if entry['skipped'] else "이번 태그 건너뛰기")
+        self.review_note.setText(info['reason'] + " 이 선택은 저장된 사전이나 오타 규칙을 바꾸지 않습니다.")
+
+    def choose_review(self, *_):
+        entry = self.selected_review_entry()
+        if not entry or entry['skipped']:
+            return
+        term = self.review_term.currentData()
+        choice = self.review_choice.currentData()
+        decisions = self.review_choices.setdefault(entry['key'], {})
+        if choice is None:
+            decisions.pop(term, None)
+        else:
+            decisions[term] = choice
+        self._active_review_term = term
+        self.refresh_entries(edited_review=entry['key'])
+
+    def toggle_review_skip(self):
+        entry = self.selected_review_entry()
+        if entry:
+            key = entry['key']
+            if key in self.skipped_review:
+                self.skipped_review.remove(key)
+            else:
+                self.skipped_review.add(key)
+            self.refresh_entries(edited_review=key)
+
     def sync_selection(self, *args):
-        enabled = [item for item in self.checkboxes if not item['is_collision']]
+        enabled = [item for item in self.checkboxes if item['applicable']]
         selected = [item for item in enabled if item['checkbox'].isChecked()]
         self.selection_label.setText(f"적용 예정: {len({item['file_path'] for item in selected})}개 파일 · {len(selected)}개 태그\n"
                                      "검증된 백업 후 원본 저장 · 저장 확인에서 실제 위치 확인/변경")
@@ -1019,8 +1172,18 @@ class ReportDialog(QDialog):
             self.custom_dict = WordDictionary(self.custom_dict, getattr(self.custom_dict, 'typo_rules', {}), ignored)
         self.refresh_entries()
 
-    def refresh_entries(self):
-        self.entries = build_report_entries(self.analysis_data, self.custom_dict, self.replace_pairs)
+    def refresh_entries(self, edited_review=None):
+        prior = {e.get('key'): (e['new_name'], item['checkbox'].isChecked())
+                 for e, item in zip(self.entries, self.checkboxes)}
+        self.entries = build_report_entries(self.analysis_data, self.custom_dict, self.replace_pairs,
+                                            self.review_choices, self.skipped_review)
+        selected_row = None
+        if edited_review is not None:
+            for row, entry in enumerate(self.entries):
+                if entry['key'] == edited_review:
+                    selected_row = row
+                elif entry['key'] in prior and prior[entry['key']][0] == entry['new_name']:
+                    entry['checked'] = prior[entry['key']][1]
         self.table.setRowCount(0)
         self.checkboxes = []
         self.issue_types_found = set()
@@ -1034,6 +1197,8 @@ class ReportDialog(QDialog):
             item['checkbox'].toggled.connect(self.sync_selection)
         self.update_summary()
         self.table.resizeRowsToContents()
+        if selected_row is not None:
+            self.table.setCurrentCell(selected_row, 2)
         self.sync_selection()
         self.sync_suggestion_actions()
 
@@ -1045,7 +1210,7 @@ class ReportDialog(QDialog):
             chk.blockSignals(False)
             
         for item in self.checkboxes:
-            if item.get('is_collision'):
+            if not item['applicable']:
                 item['checkbox'].setChecked(False)
             else:
                 item['checkbox'].setChecked(is_checked)
@@ -1054,7 +1219,7 @@ class ReportDialog(QDialog):
     def toggle_by_issue(self, issue_type, state):
         is_checked = state != Qt.CheckState.Unchecked.value
         for item in self.checkboxes:
-            if item.get('is_collision'):
+            if not item['applicable']:
                 item['checkbox'].setChecked(False)
             elif issue_type in item['issues']:
                 item['checkbox'].setChecked(is_checked)
@@ -1063,7 +1228,7 @@ class ReportDialog(QDialog):
     def confirm_and_accept(self):
         self.modifications_to_apply = {}
         for item in self.checkboxes:
-            if item['checkbox'].isChecked():
+            if item['applicable'] and item['checkbox'].isChecked():
                 path = item['file_path']
                 if path not in self.modifications_to_apply:
                     self.modifications_to_apply[path] = []

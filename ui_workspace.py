@@ -241,7 +241,7 @@ class DictionaryDialog(QDialog):
 
     def refresh_words(self):
         import main as m
-        self.current_dict = m.normalize_words(m.DEFAULT_DICTIONARY + self.current_dict)
+        self.current_dict = m.merge_dictionary(self.current_dict)
         self.words.setRowCount(len(self.current_dict))
         builtins = {w.casefold() for w in m.DEFAULT_DICTIONARY}
         for row, word in enumerate(sorted(self.current_dict, key=str.casefold)):
@@ -275,7 +275,11 @@ class DictionaryDialog(QDialog):
             "이번 검수 무시: 현재 리포트에서만 해당 스펠링 제안을 무시")
 
     def add_word(self):
+        import main as m
         value = self.new_word.text().strip()
+        if value.casefold() in m.LEGACY_TYPO_WORDS:
+            self.feedback.setText("이 단어는 기본 오타 교정 규칙으로 이동했습니다.")
+            return
         if value:
             self.current_dict.append(value)
             self.refresh_words()

@@ -192,13 +192,15 @@ RULES_HTML = '''<h2>태그 검수 규칙</h2>
 현재 구현 규칙의 설명이며 모든 프로젝트에 보편적인 Aseprite 규칙이라는 뜻은 아닙니다.</p>
 <h3>태그 단어 바꾸기 · 현재 작업만</h3><p>대소문자를 구분하는 문자열 치환을 위에서 아래로 적용한 뒤 이름을 정리합니다.
 부분 문자열도 바뀝니다. 빈 찾기 값은 무시하고 같은 찾기 값은 첫 행만 사용합니다.</p>
-<h3>이름 표기</h3><p>idle → Idle · attack_end → Attack_End · Attack__End → Attack_End<br>
-attackEnd → AttackEnd · attack01 → Attack01. 모든 단어 사이에 밑줄을 넣지는 않습니다.
-CamelCase와 숫자를 토큰으로 처리하고, 등록되지 않은 소문자 합성어는 wordninja 분리를 시도합니다.
-정확한 사전 단어는 등록 표기를 유지합니다.</p>
+<h3>이름 표기</h3><p>idle → Idle · attack__end → Attack__End · attack01b → Attack01b<br>
+숫자 위치·자릿수·숫자 뒤 식별자와 기존 밑줄은 유지합니다. 특수문자나 비영문자를 포함한 구간을 임의로 다시 쓰지 않습니다.
+등록된 복합어·약어는 사전 표기를 쓰고, 소문자 합성어는 wordninja 결과의 모든 조각이 사전에 있을 때만 자동 분리합니다.
+미등록 단어 자체는 오타로 판단하지 않습니다.</p>
 <h3>오타와 제안</h3><p>정상 단어 보호 → 이번 검수 무시 → 명시적 사용자/기본 오타 규칙 → 보수적 스펠링 제안 순서입니다.
-Attck → Attack, Recovry → Recovery, Chanelling → Channeling은 기본 명시 교정입니다.
+Attck → Attack, Recovry → Recovery, Chanelling → Channeling, Backt → Back, Mutantl → Mutant는 기본 명시 교정입니다.
 스펠링 제안은 기본 미선택, 명시 교정은 기본 선택입니다. 같은 행에 제안/충돌이 있으면 미선택입니다.</p>
+<p>Colorchange, Ultskill, Deactive는 오타로 확정하지 않습니다. 리포트의 표기 확인에서
+이번에만 변경하거나, 기존 표기를 유지하거나, 그 태그의 모든 변경을 건너뛸 수 있습니다.</p>
 <p>fuzzy ratio 85 이상, 2위와 차이 8 이상, 첫 글자 동일, 길이 차이 1 이하 및 접두 추가 방어를 사용합니다.
 2글자 이하의 fuzzy는 제외합니다. 점수는 정확할 확률이 아닙니다.</p>
 <h3>Loop / Repeat</h3><p>정확한 (Loop)를 _(Loop)로 정리하고 Repeat가 1이 아니면 1을 제안합니다.
