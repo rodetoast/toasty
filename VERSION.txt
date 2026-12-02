@@ -1,4 +1,4 @@
-Aseprite Tag Master
+Aseprite Tag Tools
 Version: v0.4.0
 
 Build hash is generated at package time and shown inside the app.

@@ -37,18 +37,25 @@ def main():
                    ('rules',RulesDialog(window)), ('save_confirmation',SaveConfirmationDialog(window,{})),
                    ('backup_settings',BackupSettingsDialog(window))]
         result = {}
+        user32 = ctypes.WinDLL('user32')
+        user32.SendMessageW.argtypes = [wintypes.HWND,wintypes.UINT,wintypes.WPARAM,wintypes.LPARAM]
+        user32.SendMessageW.restype = ctypes.c_ssize_t
         for name, widget in windows:
             widget.show()
             app.processEvents()
             value = ctypes.c_int()
             code = get(int(widget.winId()),20,ctypes.byref(value),ctypes.sizeof(value))
             result[name] = dict(applied=bool(widget.property('_dark_caption_supported')),
-                                query_hresult=code,dark=value.value)
+                                query_hresult=code,dark=value.value,
+                                qt_icon=not widget.windowIcon().isNull(),
+                                native_big_icon=bool(user32.SendMessageW(int(widget.winId()),0x7F,1,0)),
+                                native_small_icon=bool(user32.SendMessageW(int(widget.winId()),0x7F,0,0)))
             widget.close()
         QTimer.singleShot(0,app.quit)
         app.exec()
         print(json.dumps(dict(windows_build=sys.getwindowsversion().build,windows=result),indent=2))
         assert all(v['applied'] and v['query_hresult']==0 and v['dark']==1 for v in result.values())
+        assert all(v['qt_icon'] and v['native_big_icon'] and v['native_small_icon'] for v in result.values())
 
 
 if __name__=='__main__':

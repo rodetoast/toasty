@@ -114,7 +114,7 @@ class FeedbackTests(unittest.TestCase):
         self.assertEqual(view.backup.mode.currentData(), 'fixed')
         self.assertEqual(view.backup.folder.text(), settings['backup_folder'])
         confirmation = SaveConfirmationDialog(self.window, {str(source): [('A','B',False)]})
-        self.assertIn(str(backup.backup_directory(source, settings)), confirmation.location.text())
+        self.assertIn(str(backup.backup_directory(source, settings)), confirmation.location.toPlainText())
         self.assertIn('원본', RULES_HTML)
         confirmation.reject()
         view.reject()

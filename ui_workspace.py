@@ -355,6 +355,7 @@ class SettingsDialog(QDialog):
         scroll.setWidget(content)
         outer.addWidget(scroll, 1)
         layout = QVBoxLayout(content)
+        layout.setAlignment(Qt.AlignmentFlag.AlignTop)
         section(layout, "환경 설정")
         layout.addWidget(label("Aseprite 실행 파일"))
         self.path = QLineEdit(parent.aseprite_path)
@@ -367,14 +368,13 @@ class SettingsDialog(QDialog):
         layout.addLayout(row)
         self.status = label(self.probe_state.text, self.probe_state.role)
         layout.addWidget(self.status)
-        layout.addWidget(label("현재 세션·동일 경로의 --version 응답 확인입니다. 파일 저장 검증은 별도입니다.", "muted"))
+        layout.addWidget(label("실행 확인으로 Aseprite를 사용할 수 있는지 확인하세요. 파일 저장 검증과는 별도입니다.", "muted"))
         from ui_feedback import BackupOptions
         self.backup = BackupOptions(m.load_settings())
         layout.addWidget(self.backup)
         layout.addWidget(label("분할: 용량 제한 없이 태그 경계로 분할 · 원본 유지 · 별도 _split 폴더", "muted"))
         layout.addWidget(label(m.get_version_text(), "muted"))
         layout.addWidget(button("버전 정보", parent.show_about))
-        layout.addStretch()
         row = QHBoxLayout()
         self.cancel_button = button("취소", self.reject)
         self.save_button = button("설정 저장", self.save, primary=True)
@@ -522,17 +522,18 @@ class IntroductionDiagram(QWidget):
 
 class IntroductionDialog(QDialog):
     def __init__(self, parent):
+        import main as m
         super().__init__(parent)
-        self.setWindowTitle("Aseprite Tag Master 소개")
+        self.setWindowTitle(f"{m.APP_NAME} 소개")
         fit_window(self, 640, 600)
         layout = QVBoxLayout(self)
-        section(layout, "Aseprite Tag Master", "title")
-        layout.addWidget(label("회사 애니메이션 리소스의 이름·반복 설정을 일관되게 검수합니다.", "muted"))
+        section(layout, m.APP_NAME, "title")
+        layout.addWidget(label("애니메이션 태그를 검수하고, 원하는 태그 사이에서 파일을 나누세요.", "muted"))
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setWidget(IntroductionDiagram())
         layout.addWidget(scroll, 1)
-        layout.addWidget(label("태그 이름·Loop/Repeat를 일관되게 검수 · 제안은 검토 후 선택\n용량 제한 없이 개수 또는 경계 지정 분할 · 원본 유지", "muted"))
+        layout.addWidget(label("① 파일 추가 → ② 검수 결과 확인 → ③ 원하는 변경만 선택해 저장\n저장 전 백업합니다. 분할은 원본을 유지하고 별도 파일을 만듭니다.", "muted"))
         from ui_feedback import RulesDialog
         layout.addWidget(button('검수 규칙 자세히 보기', lambda: RulesDialog(self).exec(), icon='circle-question-mark'))
         layout.addStretch()

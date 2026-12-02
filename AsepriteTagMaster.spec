@@ -28,6 +28,7 @@ exe = EXE(
     a.datas,
     [],
     name='AsepriteTagMaster',
+    icon=str(ui_assets / 'product' / 'aseprite-tag-tools.ico'),
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

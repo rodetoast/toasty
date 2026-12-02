@@ -180,7 +180,9 @@ class SplitDialog(QDialog):
         modes.addWidget(self.manual_radio)
         modes.addStretch()
         layout.addLayout(modes)
-        count_row = QHBoxLayout()
+        self.auto_count_area = QWidget()
+        count_row = QHBoxLayout(self.auto_count_area)
+        count_row.setContentsMargins(0, 0, 0, 0)
         count_row.addWidget(QLabel("자동 출력 파일 수 · 파일마다 적용"))
         self.output_count = QSpinBox()
         self.output_count.setRange(2, 65535)
@@ -190,7 +192,7 @@ class SplitDialog(QDialog):
         self.output_count.valueChanged.connect(self.update_preview)
         count_row.addWidget(self.output_count)
         count_row.addWidget(QLabel("2~파일별 태그 수 · 부족한 파일은 이유 표시"))
-        layout.addLayout(count_row)
+        layout.addWidget(self.auto_count_area)
         self.tag_table = QTableWidget(0, 6)
         self.tag_table.setObjectName("splitTagTable")
         self.tag_table.verticalHeader().hide()
@@ -403,6 +405,7 @@ class SplitDialog(QDialog):
 
     def _enable_controls(self):
         self.auto_radio.setEnabled(not self.busy)
+        self.auto_count_area.setVisible(self.auto_radio.isChecked())
         self.output_count.setEnabled(not self.busy and self.auto_radio.isChecked())
         selected = self.records.get(self.current_index())
         self.manual_radio.setEnabled(not self.busy and selected is not None and selected.status == "ready" and len(selected.details.get('tags', [])) > 1)

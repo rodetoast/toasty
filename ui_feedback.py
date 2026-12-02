@@ -1,9 +1,40 @@
 """Backup choices and rule guidance; changes require explicit persistence."""
 import os
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (QWidget, QDialog, QVBoxLayout, QHBoxLayout, QLabel,
-    QComboBox, QLineEdit, QFileDialog, QMessageBox, QTextBrowser)
+    QComboBox, QLineEdit, QFileDialog, QMessageBox, QTextBrowser, QToolButton)
 from ui_theme import button, fit_window
 import backup_policy
+
+
+def wrapped(text, role=None):
+    label = QLabel(text)
+    label.setWordWrap(True)
+    if role:
+        label.setProperty('role', role)
+    return label
+
+
+class DetailsDisclosure(QWidget):
+    """Keyboard-accessible disclosure; technical details stay out of the default view."""
+    def __init__(self, title, content, parent=None):
+        super().__init__(parent)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.toggle = QToolButton()
+        self.toggle.setText(title)
+        self.toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.toggle.setArrowType(Qt.ArrowType.RightArrow)
+        self.toggle.setCheckable(True)
+        self.content = content
+        self.content.hide()
+        self.toggle.toggled.connect(self.reveal)
+        layout.addWidget(self.toggle)
+        layout.addWidget(content)
+
+    def reveal(self, checked):
+        self.content.setVisible(checked)
+        self.toggle.setArrowType(Qt.ArrowType.DownArrow if checked else Qt.ArrowType.RightArrow)
 
 
 class BackupOptions(QWidget):
@@ -24,10 +55,11 @@ class BackupOptions(QWidget):
         self.browse = button('찾기', self.choose, icon='folder-plus')
         row.addWidget(self.browse)
         layout.addLayout(row)
-        note = QLabel('고정 폴더는 재시작 후에도 유지됩니다. 실제 백업은 .aseprite_backup 하위에 원본 경로별로 저장합니다.\n백업 SHA-256 검증 실패 시 해당 원본 저장 중단 · 임의 위치 변경 없음')
-        note.setWordWrap(True)
-        note.setProperty('role', 'muted')
-        layout.addWidget(note)
+        layout.addWidget(wrapped('백업 위치는 다음 실행에도 유지됩니다. 백업을 확인할 수 없으면 원본을 저장하지 않습니다.', 'muted'))
+        self.details = DetailsDisclosure('백업 저장 방식 자세히', wrapped(
+            '실제 백업은 .aseprite_backup 하위에 원본 경로별로 저장합니다. '
+            'SHA-256 검증 실패 시 해당 원본 저장 중단 · 임의 위치 변경 없음', 'muted'))
+        layout.addWidget(self.details)
         self.mode.currentIndexChanged.connect(self.refresh)
         self.refresh()
 
@@ -81,16 +113,30 @@ class SaveConfirmationDialog(QDialog):
         super().__init__(parent)
         self.modifications = modifications
         self.setWindowTitle('백업 및 저장 확인')
-        fit_window(self, 620, 380)
+        fit_window(self, 660, 420)
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel(f'대상 파일 {len(modifications)}개 · 변경 태그 {sum(map(len, modifications.values()))}개'))
-        self.location = QLabel()
-        self.location.setWordWrap(True)
+        layout.addWidget(wrapped('선택한 변경을 저장할까요?', 'section'))
+        metrics = QHBoxLayout()
+        self.file_count = wrapped(f'대상 파일\n{len(modifications)}개', 'metric')
+        self.tag_count = wrapped(f'변경 태그\n{sum(map(len, modifications.values()))}개', 'metric')
+        metrics.addWidget(self.file_count)
+        metrics.addWidget(self.tag_count)
+        layout.addLayout(metrics)
+        location_row = QHBoxLayout()
+        location_row.addWidget(wrapped('백업 위치', 'section'))
+        location_row.addStretch()
+        location_row.addWidget(button('변경', self.change, icon='folder-plus'))
+        layout.addLayout(location_row)
+        self.location = QTextBrowser()
+        self.location.setMaximumHeight(110)
+        self.location.setMinimumHeight(65)
         layout.addWidget(self.location)
-        layout.addWidget(button('백업 위치 변경', self.change))
-        hint = QLabel('위치 변경은 설정으로 저장되며 재시작 후에도 유지됩니다.\n설정 창 취소 시 변경되지 않습니다.\n백업 검증 성공 후 원본 저장 · 실패 시 해당 파일 중단')
-        hint.setWordWrap(True)
-        layout.addWidget(hint)
+        layout.addWidget(wrapped('원본 보호\n백업 검증에 성공한 파일만 원본에 저장하고, 저장 후 태그를 다시 확인합니다.', 'success'))
+        self.details = DetailsDisclosure('설정 유지 및 실패 처리 자세히', wrapped(
+            '백업 위치 변경을 저장하면 다음 실행에도 유지됩니다. 이 확인창에서 저장을 취소해도 '
+            '이미 저장한 위치 설정은 유지됩니다. 백업 설정 창에서 취소하면 기존 설정을 유지합니다. '
+            '백업·저장 검증 실패는 완료 결과에서 파일별로 확인하세요. 자동 원본 복원을 보장하지 않습니다.', 'muted'))
+        layout.addWidget(self.details)
         self.feedback = QLabel()
         self.feedback.setWordWrap(True)
         layout.addWidget(self.feedback)
@@ -105,10 +151,10 @@ class SaveConfirmationDialog(QDialog):
         try:
             settings = m.load_settings()
             locations = list(dict.fromkeys(str(backup_policy.backup_directory(path, settings)) for path in self.modifications))
-            self.location.setText('실제 백업 위치\n' + '\n'.join(locations))
+            self.location.setPlainText('\n'.join(locations))
             self.feedback.clear()
         except (OSError, ValueError) as exc:
-            self.location.setText('백업 위치 설정을 확인해 주세요.')
+            self.location.setPlainText('백업 위치 설정을 확인해 주세요.')
             self.feedback.setText(str(exc))
 
     def change(self):
@@ -152,13 +198,44 @@ Idle(Loop) → Idle_(Loop). Idle_loop는 특수 Loop로 인식하지 않습니�
 프레임 막대는 용량 예측이 아닙니다.</p>'''
 
 
+BASIC_RULES_HTML = '''<h2>Aseprite Tag Tools · 태그 검수 안내</h2>
+<p>파일을 분석해 <b>회사 작업 규칙에 맞출 변경 후보</b>를 보여줍니다.
+분석만으로 파일이 바뀌지 않습니다. 리포트에서 선택한 변경만 저장합니다.</p>
+<h3>이름을 읽기 쉽게 통일해요</h3>
+<p><b>idle → Idle</b><br><b>attack_end → Attack_End</b><br>
+<b>powerwave → PowerWave</b><br>단어의 표기를 맞춥니다. 모든 단어 사이에 밑줄을 넣는 규칙은 아닙니다.</p>
+<h3>확실한 오타와 확인이 필요한 제안을 나눠요</h3>
+<p><b>Attck → Attack</b>: 등록된 오타 규칙이라 기본 선택됩니다.<br>
+<b>Atack → Attack</b>: 비슷한 철자를 찾은 <b>스펠링 제안</b>으로, 기본 선택되지 않습니다.
+의도한 이름인지 확인한 뒤 선택하세요. 사전에 있는 정상 단어는 보호합니다.</p>
+<h3>반복 태그 설정을 맞춰요</h3>
+<p><b>Idle(Loop) · Repeat 0 → Idle_(Loop) · Repeat 1</b><br>
+이름에 정확한 (Loop)가 있으면 회사 규칙에 맞게 반복 설정을 제안합니다.
+Idle_loop는 같은 의미로 처리하지 않습니다.</p>
+<h3>단어를 바꾸고 싶을 때</h3>
+<p><b>Dash_Start → Run_Start</b>: 태그 단어 바꾸기에 Dash / Run을 넣으세요.
+대소문자를 구분하며 단어 일부도 바뀝니다. 입력한 순서대로 적용하고 나서 이름을 정리합니다.</p>
+<h3>저장 전에 확인하세요</h3>
+<p>같은 파일 안에서 결과 이름이 겹치면 저장을 차단합니다. 필요 없는 변경은 체크를 해제하세요.
+선택한 백업 위치에서 백업을 검증한 뒤 저장하고, 저장 결과를 다시 확인합니다.</p>
+<h3>파일을 나누고 싶을 때</h3>
+<p>자동 분할은 원하는 파일 개수를, 직접 분할은 원하는 태그 뒤 경계를 선택하세요.
+용량 제한은 없으며 태그 중간은 자르지 않습니다. 분할 결과는 별도 폴더에 만들고 원본은 유지합니다.</p>'''
+
+
 class RulesDialog(QDialog):
     def __init__(self, parent):
         super().__init__(parent)
-        self.setWindowTitle('검수 규칙 도움말')
+        self.setWindowTitle('Aseprite Tag Tools · 검수 규칙 도움말')
         fit_window(self, 760, 720)
         layout = QVBoxLayout(self)
-        browser = QTextBrowser()
-        browser.setHtml(RULES_HTML)
-        layout.addWidget(browser)
+        self.browser = QTextBrowser()
+        self.browser.setHtml(BASIC_RULES_HTML)
+        layout.addWidget(self.browser, 1)
+        technical = QTextBrowser()
+        technical.setHtml(RULES_HTML)
+        technical.setMinimumHeight(150)
+        technical.setMaximumHeight(240)
+        self.details = DetailsDisclosure('검수 순서·알고리즘 등 기술 상세', technical)
+        layout.addWidget(self.details)
         layout.addWidget(button('닫기', self.accept))

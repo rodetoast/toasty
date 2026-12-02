@@ -1,4 +1,4 @@
-"""Southpaw visual roles for Qt widgets; no product icon or identity changes."""
+"""Southpaw widget roles and approved product artwork; storage identity is unchanged."""
 import os
 import sys
 from pathlib import Path
@@ -103,6 +103,8 @@ def apply_theme(app=None):
     app = app or QApplication.instance()
     if not app or app.property("southpaw_theme"):
         return
+    app.setApplicationDisplayName("Aseprite Tag Tools")
+    app.setWindowIcon(QIcon(str(ASSETS / "product" / "aseprite-tag-tools.ico")))
     app.setStyle("Fusion")
     palette = QPalette()
     for role, value in ((QPalette.ColorRole.Window, "#151822"),

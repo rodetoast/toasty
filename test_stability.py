@@ -57,7 +57,7 @@ def test_normalize_words():
 
 
 def test_version_metadata():
-    assert_equal(main.APP_NAME, "Aseprite Tag Master", "app name")
+    assert_equal(main.APP_NAME, "Aseprite Tag Tools", "app name")
     assert_equal(main.APP_VERSION, "0.4.0", "app version")
     assert main.APP_BUILD, "APP_BUILD must not be empty"
     assert "v0.4.0" in main.APP_RELEASE_NAME
@@ -68,7 +68,7 @@ def test_version_metadata():
 
     about_message = main.format_about_message()
     for expected in [
-        "Aseprite Tag Master",
+        "Aseprite Tag Tools",
         "Version: v0.4.0",
         "Build:",
         "저장 안정성 강화",
