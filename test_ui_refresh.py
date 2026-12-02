@@ -116,8 +116,9 @@ class RefreshTests(unittest.TestCase):
         self.assertFalse(fuzzy['checkbox'].isChecked())
         dialog.toggle_all(Qt.CheckState.Checked.value)
         self.assertFalse(collision['checkbox'].isChecked())
-        fuzzy['checkbox'].setChecked(False)
-        self.assertEqual(dialog.chk_all.checkState(), Qt.CheckState.PartiallyChecked)
+        self.assertFalse(fuzzy['checkbox'].isChecked())
+        self.assertFalse(fuzzy['checkbox'].isEnabled())
+        self.assertEqual(dialog.chk_all.checkState(), Qt.CheckState.Checked)
         self.assertIn("적용 예정:", dialog.selection_label.text())
         dialog.reject()
 
@@ -125,9 +126,9 @@ class RefreshTests(unittest.TestCase):
         dialog = self.report()
         row = next(i for i, e in enumerate(dialog.entries) if e['suggestions'])
         self.assertEqual(dialog.entries[row]['suggestions'][0]['word'], 'Atack')
-        with patch.object(m.QInputDialog, 'getItem', return_value=('Atack', True)), patch.object(
-                QMessageBox, 'question', return_value=QMessageBox.StandardButton.Yes):
-            dialog.handle_suggestion(row, True)
+        with patch.object(QMessageBox, 'question', return_value=QMessageBox.StandardButton.Yes):
+            self.assertTrue(dialog.apply_lexicon_decision('Atack','register'))
+            dialog.refresh_entries()
         words = json.loads(Path(m.DICT_FILE_PATH).read_text())
         self.assertIn('Atack', words)
         self.assertNotIn('Atack_End', words)
@@ -141,7 +142,8 @@ class RefreshTests(unittest.TestCase):
         dialog.toggle_all(Qt.CheckState.Unchecked.value)
         APP.processEvents()
         QTest.mouseClick(dialog.chk_all, Qt.MouseButton.LeftButton, pos=QPoint(10, dialog.chk_all.height() // 2))
-        self.assertTrue(all(i['checkbox'].isChecked() for i in dialog.checkboxes if not i['is_collision']))
+        self.assertTrue(all(i['checkbox'].isChecked() for i in dialog.checkboxes if i['applicable']))
+        self.assertFalse(any(i['checkbox'].isChecked() for i in dialog.checkboxes if not i['applicable']))
         self.assertTrue(all(not i['checkbox'].isChecked() for i in dialog.checkboxes if i['is_collision']))
         dialog.table.setCurrentCell(0, 2)
         dialog.copy_selection()
@@ -171,8 +173,8 @@ class RefreshTests(unittest.TestCase):
     def test_report_ignore_is_session_only_and_does_not_save(self):
         dialog = self.report()
         row = next(i for i, e in enumerate(dialog.entries) if e['suggestions'])
-        with patch.object(m.QInputDialog, 'getItem', return_value=('Atack', True)):
-            dialog.handle_suggestion(row, False)
+        self.assertTrue(dialog.apply_lexicon_decision('Atack','ignore'))
+        dialog.refresh_entries()
         self.assertFalse(any(m.FUZZY_SUGGESTION_ISSUE in e['issues'] for e in dialog.entries))
         self.assertFalse(Path(m.SETTINGS_FILE_PATH).exists())
         self.assertFalse(Path(m.DICT_FILE_PATH).exists())

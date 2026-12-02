@@ -116,7 +116,7 @@ class HelpContent(QWidget):
         layout.addWidget(text('검수 결과는 직접 선택할 수 있습니다.','section'))
         for symbol,title,description,role in (
                 ('✓','명확한 교정 · 기본 선택','명시적 오타 교정 등 확정 규칙을 적용합니다.','success'),
-                ('□','스펠링 제안 · 기본 미선택','확실하지 않은 오타는 의도한 이름인지 확인한 뒤 선택하세요.','warning'),
+                ('□','스펠링 제안 · 판단 필요','오타인지 확인하기를 눌러 의도한 이름인지 결정하세요.','warning'),
                 ('⊘','이름 충돌 · 적용 불가','같은 파일 안의 결과 태그명이 겹치는 변경은 차단합니다.','muted')):
             row = QHBoxLayout()
             mark = text(symbol,role)
@@ -132,7 +132,7 @@ class HelpContent(QWidget):
             layout.addLayout(row)
         layout.addWidget(text('같은 항목에 스펠링 제안이나 충돌이 함께 있으면 기본 선택되지 않거나 적용이 차단됩니다. 정상 단어 등록은 확인 후 저장·재검수하며, 이번 검수 무시는 현재 리포트에만 적용됩니다.','muted'))
         layout.addWidget(text('표기 확인 필요','section'))
-        layout.addWidget(text('Colorchange는 ColorChange, Ultskill은 UltSkill을 검토하세요. Deactive는 상태(Inactive)인지 동작(Deactivate)인지 확인하세요. 선택 전에는 적용되지 않으며, 기존 표기 유지나 이번 태그 건너뛰기도 가능합니다.','muted'))
+        layout.addWidget(text('이름 선택하기를 눌러 Colorchange, Ultskill, Deactive와 제안 후보를 비교하세요. 기존 표기 유지나 이번 작업 제외도 가능합니다. 판단을 확정해도 원본은 저장되지 않습니다.','muted'))
         layout.addWidget(text('선택한 변경만 백업 검증 후 원본에 저장합니다.','success'))
         layout.addWidget(text('백업을 확인할 수 없는 파일은 저장하지 않습니다. 저장 후 태그를 다시 확인합니다.','muted'))
 

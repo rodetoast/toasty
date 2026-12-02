@@ -26,6 +26,12 @@ QPushButton:checked { background: #302743; border-color: #9F87E4; }
 QPushButton[role="primary"]:hover { background: #7B50C9; }
 QPushButton[role="primary"]:pressed { background: #6039A6; }
 QPushButton:disabled, QToolButton:disabled { color: #9296AC; background: #1B1E2B; border-color: #393E51; }
+QPushButton[decisionState="pending"] { color: #FFD29B; background: #352E25; border-color: #8A7049; }
+QPushButton[decisionState="keep"] { color: #8ED4B4; background: #243832; border-color: #517766; }
+QPushButton[decisionState="change"] { color: #D7C4FF; background: #302743; border-color: #9F87E4; }
+QPushButton[decisionState="skip"] { color: #B7B9CB; background: #202432; border-color: #50566E; }
+QPushButton[decisionState="blocked"] { color: #FFC0C0; background: #41282D; border-color: #A45C66; }
+QPushButton[decisionState]:hover, QPushButton[decisionState]:focus { border-color: #E0D5FF; }
 QPushButton:focus, QToolButton:focus, QLineEdit:focus, QTableView:focus, QListView:focus,
 QTextEdit:focus, QCheckBox:focus, QRadioButton:focus { border: 1px solid #C5B6FF; }
 QLineEdit, QTextEdit, QListView, QTableView, QTreeView { background: #202432;

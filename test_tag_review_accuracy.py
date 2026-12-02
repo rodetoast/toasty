@@ -6,6 +6,7 @@ import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
+from ui_review_decision import DecisionDialog
 
 import main as m
 import test_ui_refresh as fixtures
@@ -29,11 +30,10 @@ class ReviewAccuracyTests(unittest.TestCase):
         return m.ReportDialog(self.window, {'C:/Example/Training.aseprite':[
             dict(name=name,repeats=0) for name in names]}, m.load_dictionary())
 
-    def choose(self, dialog, value):
-        index = dialog.review_choice.findData(value)
-        self.assertGreaterEqual(index, 0)
-        dialog.review_choice.setCurrentIndex(index)
-        dialog.review_choice.activated.emit(index)
+    def choose(self, dialog, value, term=None, bulk=False):
+        entry = dialog.entries[dialog.table.currentRow()]
+        term = term or next(iter(entry['decision_terms']))
+        dialog.commit_decision(entry, term, value, bulk=bulk)
 
     def test_all_requested_words_and_casefold_uniqueness(self):
         expected = '''Assist Dual Extra Leader Chivalry Just Strike Diagonal Horizontal Leftward
@@ -79,7 +79,7 @@ class ReviewAccuracyTests(unittest.TestCase):
 
     def test_three_session_choices_and_no_popup_or_persistence(self):
         dialog = self.report('Deactive','Colorchange__Idle(Loop)','Ultskill')
-        with patch.object(m.QMessageBox,'question') as question, patch.object(m.QInputDialog,'getItem') as popup:
+        with patch.object(m.QMessageBox,'question') as question:
             dialog.toggle_all(2)
             self.assertFalse(any(item['checkbox'].isChecked() for item in dialog.checkboxes))
             dialog.table.setCurrentCell(0,2)
@@ -90,14 +90,13 @@ class ReviewAccuracyTests(unittest.TestCase):
             self.choose(dialog,'')
             self.assertEqual(dialog.entries[1]['new_name'],'Colorchange__Idle_(Loop)')
             self.assertTrue(dialog.entries[1]['set_repeat'])
-            dialog.review_skip.click()
+            self.choose(dialog,'skip')
             self.assertFalse(dialog.entries[1]['set_repeat'])
             self.assertFalse(dialog.checkboxes[1]['applicable'])
             dialog.table.setCurrentCell(2,2)
             self.choose(dialog,'UltSkill')
             self.assertEqual(dialog.entries[2]['new_name'],'UltSkill')
             question.assert_not_called()
-            popup.assert_not_called()
         self.assertEqual(list(self.root.iterdir()),[])
         dialog.close()
 
@@ -107,8 +106,7 @@ class ReviewAccuracyTests(unittest.TestCase):
         self.choose(dialog,'ColorChange')
         self.assertTrue(dialog.entries[0]['pending'])
         self.assertFalse(dialog.checkboxes[0]['applicable'])
-        dialog.review_term.setCurrentIndex(dialog.review_term.findData('ultskill'))
-        self.choose(dialog,'UltSkill')
+        self.choose(dialog,'UltSkill',term='ultskill')
         self.assertIn(m.COLLISION_ISSUE,dialog.entries[0]['issues'])
         dialog.toggle_all(2)
         self.assertFalse(dialog.checkboxes[0]['checkbox'].isChecked())
@@ -130,16 +128,17 @@ class ReviewAccuracyTests(unittest.TestCase):
     def test_bulk_review_requires_explicit_scope_and_keeps_other_terms(self):
         dialog = self.report('Colorchange_Start','Colorchange_End','Ultskill')
         dialog.table.setCurrentCell(0,2)
-        self.assertTrue(dialog.review_same_word.isEnabled())
-        self.assertFalse(dialog.review_same_word.isChecked())
+        popup = DecisionDialog(dialog,dialog.entries[0])
+        self.assertFalse(popup.same.isChecked())
+        popup.group.button(popup.choices.index('ColorChange')).click()
+        self.assertTrue(popup.same.isEnabled())
+        popup.reject()
         self.choose(dialog,'ColorChange')
         self.assertTrue(dialog.entries[1]['pending'])
-        dialog.review_same_word.setChecked(True)
-        self.choose(dialog,'')
+        self.choose(dialog,'',bulk=True)
         self.assertFalse(dialog.entries[1]['pending'])
         self.assertEqual(dialog.entries[1]['new_name'],'Colorchange_End')
         self.assertTrue(dialog.entries[2]['pending'])
-        self.assertFalse(dialog.review_same_word.isChecked())
         dialog.close()
 
 
@@ -158,7 +157,7 @@ if __name__ == '__main__':
             aseprite = str(args.aseprite)
             original = create_sprite(aseprite,root,'synthetic.aseprite',[
                 ('Backt',1,4), ('Deactive',5,8), ('Colorchange__Idle(Loop)',9,12),
-                ('Ultskill',13,16), ('npc_02a_hp001',17,20)])
+                ('Ultskill',13,16), ('npc_02a_hp001',17,20), ('Atack_End',17,20)])
             work = root/'copy.aseprite'
             shutil.copy2(original,work)
             original_sha = sha256(original)
@@ -166,10 +165,11 @@ if __name__ == '__main__':
             tags = reader.get_tags_from_file(str(work))
             names = {tag['name']:i for i,tag in enumerate(tags)}
             decisions = {(str(work),names['Deactive']):{'deactive':'Deactivate'},
-                         (str(work),names['Colorchange__Idle(Loop)']):{'colorchange':''}}
+                         (str(work),names['Colorchange__Idle(Loop)']):{'colorchange':''},
+                         (str(work),names['Atack_End']):{'fuzzy:atack':'Attack'}}
             skips = {(str(work),names['Ultskill'])}
             entries = m.build_report_entries({str(work):tags},m.DEFAULT_DICTIONARY,
-                                             review_choices=decisions,skipped=skips)
+                                             review_choices=decisions,skipped=skips,decide_fuzzy=True)
             mods = [(e['old_name'],e['new_name'],e['set_repeat']) for e in entries
                     if e['checked'] and m.can_apply_entry(e)]
             backend = AsepriteBackend(aseprite)
@@ -180,7 +180,7 @@ if __name__ == '__main__':
             assert outcome['backup_verified'] and outcome['save_verified']
             assert sha256(original)==sha256(outcome['backup_path'])==original_sha
             assert after['Colorchange__Idle_(Loop)']==1
-            assert {'Back','Deactivate','Ultskill','NPC_02a_HP001'} <= after.keys()
+            assert {'Back','Deactivate','Ultskill','NPC_02a_HP001','Attack_End'} <= after.keys()
             assert backend.inspect(work,root)['binary']['frames']==old_pixels
             print(json.dumps(dict(synthetic_modifications=mods,original_unchanged=True,
                                   pixels_unchanged=True,backup_verified=True,save_verified=True)))

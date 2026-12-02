@@ -16,6 +16,7 @@ import main as m
 from split_dialog import SplitDialog
 from ui_workspace import DictionaryDialog, SettingsDialog, IntroductionDialog
 from ui_feedback import RulesDialog, SaveConfirmationDialog, BackupSettingsDialog
+from ui_review_decision import DecisionDialog
 from native_caption import SOURCE_TASKBAR_ID, set_source_taskbar_identity
 
 
@@ -39,7 +40,10 @@ def main():
         m, SETTINGS_FILE_PATH=str(Path(temp)/'settings.json'), DICT_FILE_PATH=str(Path(temp)/'dictionary.json'),
         LOG_FILE_PATH=str(Path(temp)/'error.log')):
         window = m.MainWindow()
-        windows = [('main',window), ('report',m.ReportDialog(window,{},m.DEFAULT_DICTIONARY)),
+        report = m.ReportDialog(window,{'C:/Example/Training.aseprite':[
+            dict(name='Deactive',repeats=0)]},m.DEFAULT_DICTIONARY)
+        popup = DecisionDialog(report,report.entries[0])
+        windows = [('main',window), ('report',report), ('decision',popup),
                    ('split',SplitDialog(window,[],'unused',auto_inspect=False)),
                    ('dictionary',DictionaryDialog(window,m.DEFAULT_DICTIONARY)),
                    ('settings',SettingsDialog(window)), ('introduction',IntroductionDialog(window)),
@@ -60,6 +64,7 @@ def main():
             user32.GetWindowTextW(int(widget.winId()),caption,len(caption))
             result[name] = dict(applied=bool(widget.property('_dark_caption_supported')),
                                 caption=caption.value,
+                                logical_size=[widget.width(),widget.height()],
                                 query_hresult=code,dark=value.value,
                                 qt_icon=not widget.windowIcon().isNull(),
                                 native_big_icon=bool(user32.SendMessageW(int(widget.winId()),0x7F,1,0)),
@@ -85,6 +90,8 @@ def main():
         assert all(v['applied'] and v['query_hresult']==0 and v['dark']==1 for v in result.values())
         assert all(v['qt_icon'] and v['native_big_icon'] and v['native_small_icon'] for v in result.values())
         assert result['main']['caption'] == m.APP_RELEASE_NAME, result['main']['caption']
+        assert result['main']['logical_size'][0] <= 440 and result['main']['logical_size'][1] <= 760
+        assert result['report']['logical_size'][0] >= result['main']['logical_size'][0]
 
 
 if __name__=='__main__':

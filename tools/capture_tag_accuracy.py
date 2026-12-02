@@ -35,16 +35,14 @@ def capture(output):
             row = next(i for i,e in enumerate(dialog.entries) if e['old_name']==name)
             dialog.table.setCurrentCell(row,2)
             if value is not None:
-                index = dialog.review_choice.findData(value)
-                dialog.review_choice.setCurrentIndex(index)
-                dialog.review_choice.activated.emit(index)
+                entry = dialog.entries[row]
+                dialog.commit_decision(entry,next(iter(entry['decision_terms'])),value)
 
         choose('Deactive',None)
         save(dialog,'review-pending',(1080,755))
         choose('Deactive','Deactivate')
         choose('Colorchange__Idle(Loop)','')
-        choose('Ultskill',None)
-        dialog.review_skip.click()
+        choose('Ultskill','skip')
         choose('Deactive',None)
         save(dialog,'review-decisions',(1080,755))
         save(dialog,'review-narrow',(700,675))

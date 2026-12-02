@@ -17,7 +17,7 @@ from PyQt6.QtWidgets import (QApplication, QMainWindow, QLabel, QVBoxLayout,
                              QCheckBox, QScrollArea)
 from PyQt6.QtCore import Qt, QThread, QUrl, pyqtSignal, QTimer
 from PyQt6.QtGui import QColor, QDesktopServices, QShortcut, QKeySequence
-from PyQt6.QtWidgets import QGridLayout, QAbstractItemView, QInputDialog, QMenu, QComboBox
+from PyQt6.QtWidgets import QGridLayout, QAbstractItemView, QMenu
 from dictionary_rules import WordDictionary, validate_typo_rules
 from split_dialog import SplitDialog
 from split_engine import collect_input_files
@@ -353,7 +353,7 @@ def format_tag_name(name, custom_dict):
     details = format_tag_name_details(name, custom_dict)
     return details['name'], details['is_loop'], bool(details['correction_types'])
 
-def format_tag_name_details(name, custom_dict, review_choices=None):
+def format_tag_name_details(name, custom_dict, review_choices=None, *, fuzzy_choices=None):
     is_loop = False
     correction_types = set()
     suggestions = []
@@ -374,6 +374,8 @@ def format_tag_name_details(name, custom_dict, review_choices=None):
             correction_types.add(kind)
             if kind == CORRECTION_FUZZY_SUGGESTION:
                 suggestions.append(dict(word=word, replacement=corrected))
+                if fuzzy_choices is not None:
+                    return corrected if fuzzy_choices.get(fuzzy_term_key(word)) == corrected else word
             return corrected
         if key in lookup:
             return corrected
@@ -605,7 +607,12 @@ end
 
 from ui_workspace import DictionaryDialog as DictEditorDialog
 
-def build_report_entries(analysis_data, custom_dict, replace_pairs=None, review_choices=None, skipped=None):
+def fuzzy_term_key(word):
+    return 'fuzzy:' + word.casefold()
+
+
+def build_report_entries(analysis_data, custom_dict, replace_pairs=None, review_choices=None, skipped=None,
+                         *, decide_fuzzy=False):
     replace_pairs = replace_pairs or []
     entries = []
     review_choices = review_choices or {}
@@ -624,15 +631,25 @@ def build_report_entries(analysis_data, custom_dict, replace_pairs=None, review_
 
             decisions = review_choices.get(entry_key, {})
             details = format_tag_name_details(intermediate_name, custom_dict)
-            decisions = {key: value for key, value in decisions.items() if key in details['reviews']
-                         and (value == "" or value in details['reviews'][key]['alternatives'])}
-            new_name = (format_tag_name_details(intermediate_name, custom_dict, decisions)['name']
-                        if any(decisions.values()) else details['name'])
+            terms = {key: dict(info, kind='name') for key, info in details['reviews'].items()}
+            if decide_fuzzy:
+                for suggestion in details['suggestions']:
+                    word = suggestion['word']
+                    terms[fuzzy_term_key(word)] = dict(
+                        word=word, alternatives=(suggestion['replacement'],), kind='fuzzy',
+                        reason="사전에서 철자가 비슷한 단어를 찾았습니다. 고유 이름이나 의도한 표기라면 유지하세요.")
+            decisions = {key: value for key, value in decisions.items() if key in terms
+                         and (value == "" or value in terms[key]['alternatives'])}
+            new_name = details['name']
+            if (decide_fuzzy and details['suggestions']) or any(decisions.values()):
+                new_name = format_tag_name_details(intermediate_name, custom_dict, decisions,
+                    fuzzy_choices=decisions if decide_fuzzy else None)['name']
             is_loop = details['is_loop']
             correction_types = details['correction_types']
             set_repeat = is_loop and tag.get('repeats') != 1
             reviews = details['reviews']
-            pending = bool(reviews.keys() - decisions.keys())
+            pending_terms = [key for key in terms if key not in decisions]
+            pending = bool(pending_terms)
             if entry_key in skipped:
                 new_name, set_repeat = original_name, False
             final_name = new_name if (original_name != new_name or set_repeat) else original_name
@@ -659,11 +676,14 @@ def build_report_entries(analysis_data, custom_dict, replace_pairs=None, review_
                 'new_name': new_name,
                 'set_repeat': set_repeat,
                 'issues': issues,
-                'checked': has_changes and not pending and FUZZY_SUGGESTION_ISSUE not in issues,
+                'checked': has_changes and not pending and (decide_fuzzy or FUZZY_SUGGESTION_ISSUE not in issues),
                 'suggestions': details['suggestions'],
                 'repeat_before': tag.get('repeats'),
                 'key': entry_key,
                 'reviews': reviews,
+                'decision_terms': terms,
+                'pending_terms': pending_terms,
+                'intermediate_name': intermediate_name,
                 'pending': pending,
                 'skipped': entry_key in skipped,
                 'review_changed': any(decisions.values()),
@@ -728,7 +748,8 @@ def format_report_summary_text(summary):
         REPLACE_ISSUE,
     ]
     issue_counts = summary['issue_counts']
-    issue_parts = [f"{issue}: {issue_counts.get(issue, 0)}" for issue in issue_order]
+    issue_parts = [f"{'표기 판단 대상' if issue == AMBIGUOUS_ISSUE else issue}: {issue_counts.get(issue, 0)}"
+                   for issue in issue_order]
     return (
         f"분석 파일 수: {summary['file_count']}  |  "
         f"분석 태그 수: {summary['tag_count']}  |  "
@@ -833,11 +854,12 @@ class ReportDialog(QDialog):
         from ui_theme import apply_theme, fit_window
         apply_theme()
         self.setWindowTitle("검수 리포트 (Check Report) - 체크 해제 시 적용 안됨")
-        fit_window(self, 1180, 780)
+        fit_window(self, 1200, 800)
         self.analysis_data = analysis_data
         self.custom_dict = custom_dict
         self.replace_pairs = replace_pairs or []
-        self.entries = entries if entries is not None else build_report_entries(analysis_data, custom_dict, self.replace_pairs)
+        self.entries = entries if entries is not None else build_report_entries(
+            analysis_data, custom_dict, self.replace_pairs, decide_fuzzy=True)
         self.analysis_failures = analysis_failures or []
         self.modifications_to_apply = {} 
         self.review_choices = {}
@@ -855,6 +877,16 @@ class ReportDialog(QDialog):
         layout.addWidget(self.metric_label)
         self.metric_detail = label("", "muted")
         layout.addWidget(self.metric_detail)
+        self.decision_notice = QWidget()
+        self.decision_notice.setObjectName("decisionNotice")
+        self.decision_notice.setStyleSheet("QWidget#decisionNotice { background: #302A23; border-radius: 6px; }")
+        notice_row = QHBoxLayout(self.decision_notice)
+        notice_row.setContentsMargins(8, 4, 8, 4)
+        self.notice_text = label("", "warning")
+        notice_row.addWidget(self.notice_text, 1)
+        self.first_decision = button("첫 미확인 항목", self.open_first_decision, icon="circle-question-mark")
+        notice_row.addWidget(self.first_decision)
+        layout.addWidget(self.decision_notice)
         self.detail_toggle = button("세부 통계", self.toggle_statistics, icon="chevron-right")
         layout.addWidget(self.detail_toggle)
         self.summary_label = QLabel(format_report_summary_text(summary))
@@ -870,8 +902,8 @@ class ReportDialog(QDialog):
         layout.addWidget(filter_group)
         
         self.table = QTableWidget()
-        self.table.setColumnCount(5)
-        self.table.setHorizontalHeaderLabels(["적용", "파일", "기존 태그", "변경 태그", "이슈"])
+        self.table.setColumnCount(6)
+        self.table.setHorizontalHeaderLabels(["적용", "파일", "기존 태그", "변경 태그", "이슈", "검수 상태"])
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -882,11 +914,13 @@ class ReportDialog(QDialog):
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
-        self.table.setColumnWidth(1, 170)
+        self.table.setColumnWidth(1, 138)
         header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(4, QHeaderView.ResizeMode.Interactive)
-        self.table.setColumnWidth(4, 200)
+        self.table.setColumnWidth(4, 166)
+        header.setSectionResizeMode(5, QHeaderView.ResizeMode.Fixed)
+        self.table.setColumnWidth(5, 174)
         
         # 행 높이를 넉넉하게 설정하여 텍스트가 잘리지 않게 함
         self.table.verticalHeader().setDefaultSectionSize(35)
@@ -896,38 +930,9 @@ class ReportDialog(QDialog):
         self.populate_table()
         self.table.resizeRowsToContents() # 내용에 맞춰 다시 한번 행 높이 조절
         self.create_filter_checkboxes()
-        self.table.currentCellChanged.connect(self.sync_suggestion_actions)
-        suggestion_actions = QHBoxLayout()
-        self.register_word_button = button("정상 단어 등록", lambda: self.handle_suggestion(self.table.currentRow(), True), icon="book-open")
-        self.ignore_word_button = button("이번 제안 무시", lambda: self.handle_suggestion(self.table.currentRow(), False))
-        suggestion_actions.addWidget(self.register_word_button)
-        suggestion_actions.addWidget(self.ignore_word_button)
-        suggestion_actions.addStretch()
-        layout.addLayout(suggestion_actions)
-        layout.addWidget(label("스펠링 제안 행 선택 → 단어 등록 또는 이번 검수만 무시 · 등록 후 재검수/선택 초기화", "muted"))
-        self.review_panel = QWidget()
-        review_layout = QVBoxLayout(self.review_panel)
-        review_layout.setContentsMargins(0, 0, 0, 0)
-        review_row = QHBoxLayout()
-        self.review_term = QComboBox()
-        self.review_term.setAccessibleName("확인할 표기")
-        self.review_choice = QComboBox()
-        self.review_choice.setAccessibleName("이번 작업의 표기 선택")
-        self.review_skip = button("이번 태그 건너뛰기", self.toggle_review_skip)
-        for widget in (self.review_term, self.review_choice, self.review_skip):
-            review_row.addWidget(widget, 1)
-        review_layout.addLayout(review_row)
-        self.review_hint = label("표기 확인이 필요한 행에서 변경 후보, 기존 표기 유지 또는 건너뛰기를 선택하세요.", "muted")
-        layout.addWidget(self.review_hint)
-        self.review_note = label("", "muted")
-        self.review_note.setTextFormat(Qt.TextFormat.PlainText)
-        review_layout.addWidget(self.review_note)
-        self.review_same_word = QCheckBox("이번 리포트의 같은 표기에도 적용")
-        review_layout.addWidget(self.review_same_word)
-        layout.addWidget(self.review_panel)
-        self.review_term.currentIndexChanged.connect(self.sync_review_choices)
-        self.review_choice.activated.connect(self.choose_review)
-        self.sync_suggestion_actions()
+        self.table.itemDoubleClicked.connect(lambda item: self.open_decision(item.row()))
+        layout.addWidget(label("판단을 확정해도 파일은 저장되지 않습니다. 적용 체크와 저장 확인은 별도입니다.", "muted"))
+
 
         btn_layout = QHBoxLayout()
         self.btn_apply = QPushButton("선택 항목 저장")
@@ -947,6 +952,8 @@ class ReportDialog(QDialog):
         self.sync_selection()
 
     def populate_table(self):
+        from ui_theme import button, line_icon
+        self.decision_buttons = {}
         row_idx = 0
         for entry in self.entries:
             self.table.insertRow(row_idx)
@@ -970,6 +977,8 @@ class ReportDialog(QDialog):
             self.table.setCellWidget(row_idx, 0, chk_widget)
 
             issue_text = ", ".join(entry['issues'])
+            visible_issues = [i for i in entry['issues'] if i not in
+                              {AMBIGUOUS_ISSUE, FUZZY_SUGGESTION_ISSUE, COLLISION_ISSUE}]
             for issue in entry['issues']:
                 self.issue_types_found.add(issue)
 
@@ -996,18 +1005,33 @@ class ReportDialog(QDialog):
             new_item.setForeground(QColor("#C5B6FF"))
             self.table.setItem(row_idx, 3, new_item)
 
-            review_status = ("\n이번 작업에서 건너뜀" if entry.get('skipped') else
-                             "\n미확인 · 적용 안 함" if entry.get('pending') else
-                             "\n이번 변경 선택" if entry.get('review_changed') else
-                             "\n기존 표기 유지" if entry.get('reviews') else "")
-            issue_item = QTableWidgetItem(issue_text + ("\n결과 태그명 중복 · 적용 불가" if is_collision else review_status))
-            issue_item.setForeground(QColor("#F29A9A" if is_collision else "#FFD29B" if
-                                      set(entry['issues']) & {FUZZY_SUGGESTION_ISSUE, AMBIGUOUS_ISSUE} else "#B7B9CB"))
+            if is_collision:
+                visible_issues.append("결과 태그명 중복")
+            issue_item = QTableWidgetItem(", ".join(visible_issues))
+            issue_item.setForeground(QColor("#F29A9A" if is_collision else "#B7B9CB"))
             self.table.setItem(row_idx, 4, issue_item)
+            caption, state, icon = self.decision_state(entry)
+            if caption and entry.get('decision_terms'):
+                action = button(caption, lambda checked=False, row=row_idx: self.open_decision(row), icon=icon)
+                action.setProperty("decisionState", state)
+                action.setToolTip("판단을 열거나 변경합니다. 아직 원본에 저장하지 않았습니다.")
+                self.table.setCellWidget(row_idx, 5, action)
+                self.decision_buttons[row_idx] = action
+            elif caption:
+                status_item = QTableWidgetItem(line_icon(icon), caption)
+                status_item.setForeground(QColor("#F29A9A"))
+                self.table.setItem(row_idx, 5, status_item)
             for col in (2, 3, 4):
                 self.table.item(row_idx, col).setToolTip(self.table.item(row_idx, col).text())
 
             row_idx += 1
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, 'table'):
+            tight = event.size().width() < 850
+            self.table.setColumnWidth(1, 108 if tight else 138)
+            self.table.setColumnWidth(4, 124 if tight else 166)
 
     def create_filter_checkboxes(self):
         self.chk_all = QCheckBox("전체")
@@ -1021,9 +1045,10 @@ class ReportDialog(QDialog):
         for index, issue_type in enumerate(sorted(list(self.issue_types_found)), 1):
             short_names = {NAMING_ISSUE: "이름 규칙", EXPLICIT_TYPO_ISSUE: "오타 교정",
                            LOOP_REPEAT_ISSUE: "Repeat", FUZZY_SUGGESTION_ISSUE: "스펠링 제안",
-                           COLLISION_ISSUE: "충돌 · 차단", REPLACE_ISSUE: "단어 치환"}
+                           COLLISION_ISSUE: "충돌 · 차단", REPLACE_ISSUE: "단어 치환",
+                           AMBIGUOUS_ISSUE: "표기 선택"}
             chk = QCheckBox(short_names.get(issue_type, issue_type))
-            chk.setToolTip(issue_type)
+            chk.setToolTip("표기 판단으로 추가된 항목" if issue_type == AMBIGUOUS_ISSUE else issue_type)
             chk.setChecked(issue_type != FUZZY_SUGGESTION_ISSUE)
             chk.stateChanged.connect(lambda state, itype=issue_type: self.toggle_by_issue(itype, state))
             self.filter_layout.addWidget(chk, index // 3, index % 3)
@@ -1031,7 +1056,11 @@ class ReportDialog(QDialog):
 
     def update_summary(self):
         summary = build_report_summary(self.analysis_data, self.entries, self.analysis_failures)
-        self.metric_label.setText(f"검수 항목 {summary['entry_count']}  ·  표기 미확인 {sum(bool(e.get('pending')) and not e.get('skipped') for e in self.entries)}  ·  스펠링 제안 {summary['issue_counts'].get(FUZZY_SUGGESTION_ISSUE, 0)}  ·  충돌 차단 {summary['collision_count']}")
+        pending = sum(bool(e.get('pending_terms')) and not e.get('skipped') for e in self.entries)
+        reviewed = sum(bool(e.get('decision_terms')) and (not e.get('pending_terms') or e.get('skipped')) for e in self.entries)
+        self.metric_label.setText(f"검수 항목 {summary['entry_count']} · 선택 필요 {pending} · 판단 완료 {reviewed} · 충돌 차단 {summary['collision_count']}")
+        self.notice_text.setText(f"직접 확인할 태그가 {pending}개 있습니다. 행의 이름 선택하기 또는 오타인지 확인하기를 누르세요.")
+        self.decision_notice.setVisible(bool(pending))
         self.metric_detail.setText(f"분석 파일 {summary['file_count']}개 · 태그 {summary['tag_count']}개 · 분석 실패 {summary['analysis_failure_count']}개")
         self.summary_label.setText(format_report_summary_text(summary))
 
@@ -1040,82 +1069,104 @@ class ReportDialog(QDialog):
         self.summary_label.setVisible(not self.summary_label.isVisible())
         self.detail_toggle.setIcon(line_icon('chevron-down' if self.summary_label.isVisible() else 'chevron-right'))
 
-    def sync_suggestion_actions(self, *args):
-        row = self.table.currentRow()
-        available = 0 <= row < len(self.entries) and bool(self.entries[row].get('suggestions'))
-        if hasattr(self, 'register_word_button'):
-            self.register_word_button.setEnabled(available)
-            self.ignore_word_button.setEnabled(available)
-        if hasattr(self, 'review_panel'):
-            entry = self.selected_review_entry()
-            self.review_panel.setVisible(bool(entry))
-            self.review_hint.setVisible(not entry and any(e.get('reviews') for e in self.entries))
-            self.review_term.blockSignals(True)
-            self.review_term.clear()
-            if entry:
-                terms = entry['reviews']
-                for key, info in terms.items():
-                    self.review_term.addItem(info['word'], key)
-                preferred = getattr(self, '_active_review_term', None)
-                index = self.review_term.findData(preferred)
-                if index >= 0:
-                    self.review_term.setCurrentIndex(index)
-            self.review_term.blockSignals(False)
-            self.sync_review_choices()
+    def open_first_decision(self):
+        row = next((i for i, e in enumerate(self.entries)
+                    if e.get('pending_terms') and not e.get('skipped')), None)
+        if row is not None:
+            self.open_decision(row)
 
-    def selected_review_entry(self):
-        row = self.table.currentRow()
-        if 0 <= row < len(self.entries) and self.entries[row].get('reviews'):
-            return self.entries[row]
-        return None
+    def decision_state(self, entry):
+        if COLLISION_ISSUE in entry['issues']:
+            return "충돌 · 적용 불가", "blocked", "lock"
+        if entry.get('skipped'):
+            return "이번 작업에서 제외", "skip", "minus"
+        terms = entry.get('decision_terms', {})
+        pending = entry.get('pending_terms', ())
+        if pending:
+            if terms[pending[0]]['kind'] == 'fuzzy':
+                return "오타인지 확인하기", "pending", "circle-question-mark"
+            return "이름 선택하기", "pending", "circle-question-mark"
+        if entry.get('review_changed'):
+            return "변경 선택 · 다시 보기", "change", "check"
+        if terms:
+            return "기존 표기 유지", "keep", "check"
+        return "", "", None
 
-    def sync_review_choices(self, *_):
-        entry = self.selected_review_entry()
-        term = self.review_term.currentData()
-        if not entry or term not in entry['reviews']:
+    def matching_pending(self, entry, term):
+        info = entry['decision_terms'][term]
+        return [candidate for candidate in self.entries
+                if candidate['key'] != entry['key'] and not candidate.get('skipped')
+                and COLLISION_ISSUE not in candidate['issues']
+                and term in candidate.get('pending_terms', ())
+                and candidate['decision_terms'][term]['alternatives'] == info['alternatives']
+                and candidate['decision_terms'][term]['kind'] == info['kind']]
+
+    def open_decision(self, row):
+        if not 0 <= row < len(self.entries):
             return
-        info = entry['reviews'][term]
-        self.review_choice.clear()
-        self.review_choice.addItem("미확인 · 적용 안 함", None)
-        self.review_choice.addItem("기존 표기 유지", "")
-        for candidate in info['alternatives']:
-            self.review_choice.addItem(f"이번 변경: {candidate}", candidate)
-        chosen = self.review_choices.get(entry['key'], {}).get(term)
-        self.review_choice.setCurrentIndex(max(0, self.review_choice.findData(chosen)))
-        self.review_choice.setEnabled(not entry['skipped'])
-        self.review_same_word.setEnabled(not entry['skipped'] and sum(
-            term in e.get('reviews', {}) and not e.get('skipped') for e in self.entries) > 1)
-        self.review_same_word.setChecked(False)
-        self.review_skip.setText("건너뛰기 취소" if entry['skipped'] else "이번 태그 건너뛰기")
-        self.review_note.setText(info['reason'] + " 이 선택은 저장된 사전이나 오타 규칙을 바꾸지 않습니다.")
-
-    def choose_review(self, *_):
-        entry = self.selected_review_entry()
-        if not entry or entry['skipped']:
+        entry = self.entries[row]
+        if not entry.get('decision_terms'):
             return
-        term = self.review_term.currentData()
-        choice = self.review_choice.currentData()
-        others = self.review_same_word.isEnabled() and self.review_same_word.isChecked()
-        targets = (e for e in self.entries if term in e.get('reviews', {}) and not e.get('skipped')) if others else (entry,)
-        for target in targets:
-            decisions = self.review_choices.setdefault(target['key'], {})
-            if choice is None:
-                decisions.pop(term, None)
-            else:
-                decisions[term] = choice
-        self.review_same_word.setChecked(False)
-        self._active_review_term = term
-        self.refresh_entries(edited_review=entry['key'])
+        self.table.setCurrentCell(row, 5)
+        self.table.scrollToItem(self.table.item(row, 2))
+        from ui_review_decision import DecisionDialog
+        popup = DecisionDialog(self, entry)
+        if popup.exec() != QDialog.DialogCode.Accepted:
+            return
+        term, choice, bulk, lexicon_action = popup.selection
+        if lexicon_action:
+            if self.apply_lexicon_decision(entry['decision_terms'][term]['word'], lexicon_action):
+                self.refresh_entries()
+            return
+        self.commit_decision(entry, term, choice, bulk)
 
-    def toggle_review_skip(self):
-        entry = self.selected_review_entry()
-        if entry:
-            key = entry['key']
-            if key in self.skipped_review:
-                self.skipped_review.remove(key)
-            else:
-                self.skipped_review.add(key)
-            self.refresh_entries(edited_review=key)
+    def preview_decision(self, entry, term, choice):
+        if choice == 'skip':
+            return entry['old_name']
+        decisions = {**self.review_choices.get(entry['key'], {}), term: choice}
+        return format_tag_name_details(entry['intermediate_name'], self.custom_dict,
+                                       decisions, fuzzy_choices=decisions)['name']
+
+    def commit_decision(self, entry, term, choice, bulk=False):
+        info = entry['decision_terms'].get(term)
+        if not info or choice not in ('', 'skip', *info['alternatives']):
+            return
+        key = entry['key']
+        targets = {key}
+        if choice == 'skip':
+            self.skipped_review.add(key)
+        else:
+            self.skipped_review.discard(key)
+            if bulk:
+                targets.update(candidate['key'] for candidate in self.matching_pending(entry, term))
+            for target in targets:
+                self.review_choices.setdefault(target, {})[term] = choice
+        self.refresh_entries(edited_review=key, reset_keys=targets)
+
+    def apply_lexicon_decision(self, word, action):
+        ignored = getattr(self.custom_dict, 'ignored_words', set())
+        if action == 'register':
+            reply = QMessageBox.question(self, "정상 단어 등록",
+                f"'{word}'를 사전에 저장하고 다시 검수할까요?\\n적용 체크는 기본값으로 다시 계산됩니다.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+            if reply != QMessageBox.StandardButton.Yes:
+                return False
+            try:
+                save_lexicon(list(self.custom_dict) + [word], getattr(self.custom_dict, 'typo_rules', {}))
+            except (ValueError, OSError) as exc:
+                QMessageBox.critical(self, "사전 저장 실패", str(exc))
+                return False
+            words = load_dictionary()
+            owner = self.parent()
+            if owner is not None and hasattr(owner, 'custom_dict'):
+                owner.custom_dict = words
+            self.custom_dict = WordDictionary(words, words.typo_rules, ignored)
+        else:
+            self.custom_dict = WordDictionary(self.custom_dict, getattr(self.custom_dict, 'typo_rules', {}),
+                                              ignored | {word.casefold()})
+        return True
+
+
 
     def sync_selection(self, *args):
         enabled = [item for item in self.checkboxes if item['applicable']]
@@ -1144,9 +1195,8 @@ class ReportDialog(QDialog):
         menu.addAction("변경 태그 이름 복사", lambda: QApplication.clipboard().setText(self.entries[row]['new_name']))
         menu.addAction("원본 폴더 열기", lambda: QDesktopServices.openUrl(
             QUrl.fromLocalFile(os.path.dirname(self.entries[row]['file_path']))))
-        if self.entries[row].get('suggestions'):
-            menu.addAction("제안 단어를 정상 단어로 등록…", lambda: self.handle_suggestion(row, True))
-            menu.addAction("이번 검수에서 제안 단어 무시…", lambda: self.handle_suggestion(row, False))
+        if self.entries[row].get('decision_terms'):
+            menu.addAction("판단 열기…", lambda: self.open_decision(row))
         menu.exec(self.table.viewport().mapToGlobal(position))
 
     def copy_selection(self):
@@ -1156,42 +1206,19 @@ class ReportDialog(QDialog):
             rows.setdefault(index.row(), []).append(index.data() or "")
         QApplication.clipboard().setText("\n".join("\t".join(row) for row in rows.values()))
 
-    def handle_suggestion(self, row, persist):
-        candidates = list(dict.fromkeys(s['word'] for s in self.entries[row].get('suggestions', [])))
-        word, accepted = QInputDialog.getItem(self, "제안 단어 선택", "대상 단어", candidates, 0, False)
-        if not accepted:
-            return
-        if persist:
-            reply = QMessageBox.question(self, "정상 단어 등록", f"'{word}'를 저장하고 다시 검수할까요?\n적용 선택은 안전한 기본값으로 초기화됩니다.",
-                                         QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                                         QMessageBox.StandardButton.No)
-            if reply != QMessageBox.StandardButton.Yes:
-                return
-            try:
-                save_lexicon(list(self.custom_dict) + [word], getattr(self.custom_dict, 'typo_rules', {}))
-            except (ValueError, OSError) as exc:
-                QMessageBox.critical(self, "사전 저장 실패", str(exc))
-                return
-            self.custom_dict = load_dictionary()
-            owner = self.parent()
-            if owner is not None and hasattr(owner, 'custom_dict'):
-                owner.custom_dict = self.custom_dict
-        else:
-            ignored = getattr(self.custom_dict, 'ignored_words', set()) | {word.casefold()}
-            self.custom_dict = WordDictionary(self.custom_dict, getattr(self.custom_dict, 'typo_rules', {}), ignored)
-        self.refresh_entries()
 
-    def refresh_entries(self, edited_review=None):
+
+    def refresh_entries(self, edited_review=None, reset_keys=()):
         prior = {e.get('key'): (e['new_name'], item['checkbox'].isChecked())
                  for e, item in zip(self.entries, self.checkboxes)}
         self.entries = build_report_entries(self.analysis_data, self.custom_dict, self.replace_pairs,
-                                            self.review_choices, self.skipped_review)
+                                            self.review_choices, self.skipped_review, decide_fuzzy=True)
         selected_row = None
         if edited_review is not None:
             for row, entry in enumerate(self.entries):
                 if entry['key'] == edited_review:
                     selected_row = row
-                elif entry['key'] in prior and prior[entry['key']][0] == entry['new_name']:
+                elif entry['key'] not in reset_keys and entry['key'] in prior and prior[entry['key']][0] == entry['new_name']:
                     entry['checked'] = prior[entry['key']][1]
         self.table.setRowCount(0)
         self.checkboxes = []
@@ -1209,7 +1236,6 @@ class ReportDialog(QDialog):
         if selected_row is not None:
             self.table.setCurrentCell(selected_row, 2)
         self.sync_selection()
-        self.sync_suggestion_actions()
 
     def toggle_all(self, state):
         is_checked = state != Qt.CheckState.Unchecked.value
@@ -1312,7 +1338,7 @@ class MainWindow(QMainWindow):
         from ui_workspace import build_workspace
         apply_theme()
         self.setWindowTitle(APP_RELEASE_NAME)
-        fit_window(self, 720, 900)
+        fit_window(self, 440, 760)
         self.settings = load_settings()
         self.aseprite_path = self.settings.get("aseprite_path", DEFAULT_ASEPRITE_PATH)
         self.loaded_files = set()
@@ -1543,7 +1569,7 @@ class MainWindow(QMainWindow):
         self.set_work_status(f"검수 완료 · 성공 {len(analysis_data)}개 / 실패 {len(self.analysis_failures)}개",
                              "warning" if self.analysis_failures else "success")
         pairs = self.get_replace_pairs()
-        entries = build_report_entries(analysis_data, self.custom_dict, pairs)
+        entries = build_report_entries(analysis_data, self.custom_dict, pairs, decide_fuzzy=True)
         if not entries:
             if self.analysis_failures:
                 message = format_analysis_incomplete_message(analysis_data, self.analysis_failures)

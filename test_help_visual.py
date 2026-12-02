@@ -31,7 +31,7 @@ class HelpVisualTests(unittest.TestCase):
     def test_selection_and_protection_explanations_preserved(self):
         dialog = RulesDialog(self.window, topic=0)
         content = dialog.content.plain_text()
-        for expected in ('기본 선택','기본 미선택','적용 불가','같은 항목','정상 단어',
+        for expected in ('기본 선택','오타인지 확인하기','적용 불가','같은 항목','정상 단어',
                          '이번 검수 무시','백업 검증','원본'):
             self.assertIn(expected,content)
         self.assertTrue(dialog.details.content.isHidden())

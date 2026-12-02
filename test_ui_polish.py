@@ -77,10 +77,8 @@ class PolishTests(unittest.TestCase):
         self.assertIn('Repeat: 7 → 1', dialog.table.item(0, 3).text())
         self.assertIn('Repeat: 미확인 → 1', dialog.table.item(1, 3).text())
         self.assertIn('검수 항목 3', dialog.metric_label.text())
-        self.assertFalse(dialog.register_word_button.isEnabled())
-        dialog.table.setCurrentCell(2, 2)
-        self.assertTrue(dialog.register_word_button.isEnabled())
-        self.assertTrue(dialog.ignore_word_button.isEnabled())
+        self.assertNotIn(0,dialog.decision_buttons)
+        self.assertEqual(dialog.decision_buttons[2].text(),'오타인지 확인하기')
         dialog.reject()
 
     def test_dictionary_filters_counts_and_protected_removal(self):

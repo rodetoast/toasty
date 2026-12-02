@@ -90,6 +90,7 @@ def build_workspace(window):
     window.file_list = m.DropListWidget()
     window.file_list.setItemDelegate(FilePathDelegate(window.file_list))
     window.file_list.setMinimumHeight(100)
+    window.file_list.setMaximumHeight(300)
     window.file_list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
     window.file_list.files_dropped.connect(window.add_files)
     window.file_list.itemSelectionChanged.connect(window.update_counts)
