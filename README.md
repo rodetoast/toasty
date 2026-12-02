@@ -27,6 +27,9 @@
 사용자 확정 원본 아이콘은 [디자인 자료](docs/design-references/product-identity-20261202/README.md),
 향후 EXE/런처용 ICO·PNG는 `assets/product/`에 있습니다. 새 제품 빌드는 아직 하지 않았습니다.
 
+후속 [카드형 도움말·최초 소개 화면](docs/ui-reviews/help-visual-20261202/README.md) ·
+[시각 참고 적용/검증 범위](docs/HELP_VISUAL_IMPLEMENTATION.md).
+
 Aseprite(`.ase`, `.aseprite`) 파일의 애니메이션 태그(Tags) 이름과 속성을 자동으로 검수하고 일괄 수정해주는 Windows 데스크톱 애플리케이션입니다.
 
 ## 주요 기능 (Features)

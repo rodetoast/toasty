@@ -1,6 +1,6 @@
 # Aseprite Tag Tools 개발 현황
 
-확인일 2026-12-02 · 기본 브랜치 `main` · [UI 개발 브랜치](https://github.com/rodetoast/toasty/tree/codex/tagmaster-ui-refresh-20261201) · [제품명·아이콘 구현 8c8c85a](https://github.com/rodetoast/toasty/commit/8c8c85ab80359cd5f472e7eea0ba05c9ecb87db9)
+확인일 2026-12-02 · 기본 브랜치 `main` · [UI 개발 브랜치](https://github.com/rodetoast/toasty/tree/codex/tagmaster-ui-refresh-20261201) · [시각 도움말 구현 7133619](https://github.com/rodetoast/toasty/commit/713361913f59857ffb5e7796c8a5df9b01d34843)
 
 애니메이터가 Aseprite 태그 이름과 속성을 규칙에 맞춰 일괄 검수·수정합니다.
 
@@ -76,6 +76,16 @@ worktree 자체 venv가 없어 run_app.bat --check는 환경 생성에서 실패
 [담당 GPT 인계 및 화면별 적용 참고](design-references/southpaw-ui-refresh/README.md).
 
 ## 패키징과 다음 단계
+
+**시각 도움말 후속 (88667c7 승인)** 단일 기본 텍스트 창을 독립 규칙 카드/검수 전후 배경/
+화살표/목적 설명으로 바꾸고 선택 상태·백업·기타 기능·접힌 기술 상세를 분리했습니다.
+좁은 창은 비교를 세로로 배치하고 닫기는 스크롤 밖에 유지합니다. 최초 소개는 기존 그림과
+규칙별 목적을 함께 제공합니다. 제품명/아이콘·설정·저장 확인·직접 분할 및 엔진/교정 정책은
+재작업하지 않았습니다. 관련13개·신규5개200% 및 문법 검사 통과, 전체 회귀는 반복하지
+않았습니다. [실제 Qt 화면](ui-reviews/help-visual-20261202/README.md) ·
+[범위·검증·브라우저 제한](HELP_VISUAL_IMPLEMENTATION.md).
+시안 HTML의 로컬 브라우저 열기는 보안 정책으로 차단되어 원문 구조만 확인했으며,
+브라우저 렌더 검토 완료로 주장하지 않습니다. Qt 결과 화면은 실제 캡처로 확인했습니다.
 
 README의 main.py 실행, create_build_info.py 및 AsepriteTagMaster.spec 빌드 절차를 따릅니다. [공통 배포 절차](https://github.com/rodetoast/southpaw-development-hub/blob/main/docs/RELEASE_GUIDE.md)
 
