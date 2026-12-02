@@ -161,7 +161,6 @@ class LogicTests(unittest.TestCase):
     def test_tag_validation(self):
         engine.validate_tags(60, tags())
         for bad, count, status in [([], 60, "no_tags"),
-                                   ([dict(name="a", first=1, last=20), dict(name="b", first=20, last=60)], 60, "unsupported_structure"),
                                    ([dict(name="a", first=1, last=20), dict(name="b", first=22, last=60)], 60, "unsupported_structure"),
                                    (tags(), 61, "unsupported_structure")]:
             with self.subTest(bad=bad), self.assertRaises(engine.SplitFailure) as caught:

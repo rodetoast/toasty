@@ -90,3 +90,11 @@ DWM 다크 캡션을 추가했다. [전체 결정/검증/미검증](docs/USER_FE
 [검증·중첩 태그 검토](docs/USABILITY_CLEANUP_IMPLEMENTATION.md) ·
 [실제 화면](docs/ui-reviews/usability-cleanup-20261202/README.md). 기존 교정·보호·출력
 검증과 패키지 식별자는 유지. 작업표시줄 아이콘 최종 시각 확인/빌드/운영 변경 없음.
+
+### 중첩·겹침 태그 분할 — 2026-12-02
+
+사용자가 소스판 Windows 실사용과 작업표시줄 아이콘 정상 표시를 확인했다. 기준 07636f7.
+겹침 연결 성분/안전 경계, 프레임 범위·원본 태그 번호, 실제 청크 순서/속성 재열기 검증을
+추가했다. 실제 합성 및 기존 임시 복사본 통과; 호스트가 출력 내부 태그 순서를 바꾸면
+미공개. [검증 상세](docs/NESTED_TAG_SPLIT_IMPLEMENTATION.md) ·
+[실제 화면](docs/ui-reviews/nested-tag-split/README.md). 버전·빌드·운영 변경 없음.

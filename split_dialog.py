@@ -15,7 +15,7 @@ import split_engine as engine
 
 
 STATUS_LABELS = {
-    "ready": "분할 가능", "invalid_output_count": "출력 개수에 비해 태그 부족 또는 잘못된 개수",
+    "ready": "분할 가능", "invalid_output_count": "안전 경계 기준 출력 개수 초과 또는 잘못된 개수",
     "auto_success": "자동 분할 완료", "manual_success": "직접 분할 완료",
     "no_tags": "태그 없는 파일", "unsupported_structure": "지원하지 않는 파일 구조",
     "invalid_boundary": "잘못된 분할 경계", "output_conflict": "기존 출력 폴더 존재",
@@ -23,6 +23,13 @@ STATUS_LABELS = {
     "verification_failed": "데이터 보존 검증 실패", "source_changed": "원본 파일 변경 감지",
     "invalid_input": "잘못된 입력", "io_failed": "파일 처리 실패", "publish_failed": "결과 공개 실패",
 }
+
+
+def tag_number_text(output):
+    if output.get("tag_range"):
+        a, b = output["tag_range"]
+        return f"{a}~{b}"
+    return ", ".join(map(str, output["tag_indices"]))
 
 
 def format_result(result):
@@ -33,10 +40,9 @@ def format_result(result):
             return "데이터 보존 검증 실패: 완료 결과의 검증 정보가 없습니다."
         lines.append(f"생성 파일 수: {len(result.outputs)}")
         for output in result.outputs:
-            a, b = output["tag_range"]
             first, last = output["frame_range"]
             lines.extend([f"{Path(output['path']).name}: {output['bytes']:,} bytes",
-                          f"태그 {a}~{b} / 원본 프레임 {first}~{last} / 검증 성공"])
+                          f"태그 번호 {tag_number_text(output)} / 원본 프레임 {first}~{last} / 검증 성공"])
         lines.extend(["모든 결과 파일이 데이터 검증을 통과했습니다.",
                       f"출력 폴더: {Path(result.outputs[0]['path']).parent}", "원본 SHA-256 불변 확인"])
         if result.details.get("cleanup_warning"):
@@ -107,8 +113,10 @@ class FrameRangeBar(QWidget):
         if not total:
             return
         left = 0
+        covered = 0
         for index, (a, b) in enumerate(self.ranges):
-            right = round(self.width() * sum(y - x + 1 for x, y in self.ranges[:index + 1]) / total)
+            covered += b - a + 1
+            right = round(self.width() * covered / total)
             painter.fillRect(left, 4, max(0, right - left - 2), 34, QColor("#7146BD" if index % 2 == 0 else "#435A83"))
             painter.setPen(QColor("#F5F3FF"))
             if right - left > 85:
@@ -144,6 +152,7 @@ class SplitDialog(QDialog):
         self._populating = False
         self._tag_file_index = None
         self._file_boundaries = {}
+        self._selected_groups = []
         outer = QVBoxLayout(self)
         content = QWidget()
         outer.addWidget(content, 1)
@@ -193,7 +202,7 @@ class SplitDialog(QDialog):
         self.output_count.setMinimumHeight(30)
         self.output_count.valueChanged.connect(self.update_preview)
         count_row.addWidget(self.output_count)
-        count_row.addWidget(QLabel("2~파일별 태그 수 · 부족한 파일은 이유 표시"))
+        count_row.addWidget(QLabel("파일별 안전 경계 기준 · 초과 시 이유 표시"))
         layout.addWidget(self.auto_count_area)
         self.tag_table = QTableWidget(0, 6)
         self.tag_table.setObjectName("splitTagTable")
@@ -206,6 +215,8 @@ class SplitDialog(QDialog):
         self.tag_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         for col in (0, 1, 3, 4, 5):
             self.tag_table.horizontalHeader().setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
+        self.tag_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
+        self.tag_table.setColumnWidth(0, 132)
         self.tag_table.itemChanged.connect(self.update_preview)
         layout.addWidget(self.tag_table, 2)
         self.frame_bar = FrameRangeBar(self)
@@ -224,7 +235,7 @@ class SplitDialog(QDialog):
         self.plan_status.setWordWrap(True)
         plan_layout.addWidget(self.plan_status)
         self.plan_table = QTableWidget(0, 4)
-        self.plan_table.setHorizontalHeaderLabels(["출력 파일", "태그 범위", "원본 프레임", "용량"])
+        self.plan_table.setHorizontalHeaderLabels(["출력 파일", "원본 태그 번호", "원본 프레임", "용량"])
         self.plan_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.plan_table.verticalHeader().hide()
         self.plan_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
@@ -299,7 +310,9 @@ class SplitDialog(QDialog):
         else:
             self.results[index] = result
             self.log_signal.emit(f"{Path(result.source).name}: {STATUS_LABELS.get(result.status, result.status)}")
-        self.file_table.item(index, 2).setText(STATUS_LABELS.get(result.status, result.status))
+        state = ("안전 경계 없음" if result.status == "ready" and result.details.get("max_outputs") == 1
+                 else STATUS_LABELS.get(result.status, result.status))
+        self.file_table.item(index, 2).setText(state)
         self.file_table.item(index, 2).setToolTip(inspection_reason(result))
         self._render_results()
         if index == self.current_index():
@@ -317,8 +330,9 @@ class SplitDialog(QDialog):
         return self.file_table.currentRow()
 
     def boundaries(self):
-        return [row + 1 for row in range(self.tag_table.rowCount() - 1)
-                if self.tag_table.item(row, 0).checkState() == Qt.CheckState.Checked]
+        return [row + 1 for row in range(self.tag_table.rowCount())
+                if self.tag_table.item(row, 0).flags() & Qt.ItemFlag.ItemIsEnabled
+                and self.tag_table.item(row, 0).checkState() == Qt.CheckState.Checked]
 
     def _select_file(self, *args):
         index = self.current_index()
@@ -326,6 +340,7 @@ class SplitDialog(QDialog):
         if self._tag_file_index is not None:
             self._file_boundaries[self._tag_file_index] = self.boundaries()
         if record is None:
+            self._selected_groups = []
             self._populating = True
             self.tag_table.setRowCount(0)
             self._tag_file_index = None
@@ -340,24 +355,47 @@ class SplitDialog(QDialog):
         old_boundaries = self._file_boundaries.get(index, [])
         self._tag_file_index = index
         tags = record.details.get("tags", [])
+        self._selected_groups = (engine.validate_tags(record.details["frame_count"], tags)
+                                 if record.status == "ready" else [])
+        rows = engine.boundary_rows(tags, self._selected_groups) if self._selected_groups else {}
         self.tag_table.setRowCount(len(tags))
         for row, tag in enumerate(tags):
-            check = QTableWidgetItem()
+            availability, blocker = rows.get(row + 1, ("end", None))
+            edge = tag["last"]
+            if availability == "crossing":
+                crossing = tags[blocker - 1]
+                description = f"{edge}프레임 뒤 불가 · {crossing['name']} ({crossing['first']}~{crossing['last']}) 태그를 가로지릅니다."
+                status = "겹침 · 불가"
+            elif availability == "safe":
+                description = f"안전 경계 · {edge}프레임 뒤"
+                status = f"가능 · {edge} 뒤"
+            elif availability == "duplicate":
+                description = f"{edge}프레임 뒤는 같은 위치의 '가능' 행에서 선택합니다."
+                status = "같은 경계"
+            else:
+                description = "파일이 끝나는 지점은 분할할 수 없습니다."
+                status = "파일 끝"
+            check = QTableWidgetItem(status)
+            check.setToolTip(description)
             flags = Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsSelectable
-            if row < len(tags) - 1:
+            if availability == "safe":
                 flags |= Qt.ItemFlag.ItemIsEnabled
             check.setFlags(flags)
-            check.setCheckState(Qt.CheckState.Checked if row + 1 in old_boundaries else Qt.CheckState.Unchecked)
+            check.setCheckState(Qt.CheckState.Checked if availability == "safe" and row + 1 in old_boundaries else Qt.CheckState.Unchecked)
             self.tag_table.setItem(row, 0, check)
             for col, value in enumerate([row + 1, tag["name"], tag["first"], tag["last"],
                                          tag["last"] - tag["first"] + 1], 1):
                 item = QTableWidgetItem(str(value))
-                item.setToolTip(str(value))
+                item.setToolTip(f"{value}\n{description}")
                 self.tag_table.setItem(row, col, item)
         d = record.details
+        groups = [f"{g['first']}~{g['last']}" for g in self._selected_groups if len(g["indices"]) > 1]
+        group_text = ("\n겹침 묶음 (프레임): " + ", ".join(groups[:5]) + (" …" if len(groups)>5 else "")) if groups else ""
+        self.info_label.setToolTip(", ".join(groups))
         self.info_label.setText(f"{Path(record.source).name} | 실제 용량: {d.get('bytes', 0):,} bytes | "
                                 "용량 제한 없음 | "
-                                f"태그: {d.get('tag_count', '-')} | 프레임: {d.get('frame_count', '-')}")
+                                f"태그: {d.get('tag_count', '-')} | 프레임: {d.get('frame_count', '-')} | "
+                                f"최대 출력: {len(self._selected_groups) or '-'}개{group_text}")
         self._populating = False
         self.update_preview()
 
@@ -385,6 +423,8 @@ class SplitDialog(QDialog):
             self.detail_toggle.setText("상세 태그 목록")
             self.plan_table.show()
             try:
+                if len(self._selected_groups) == 1:
+                    raise engine.SplitFailure("invalid_boundary", "안전한 분할 경계가 없습니다. 최대 출력 1개입니다.")
                 plan = engine.preview_plan(record.source, record.details["tags"], record.details["frame_count"],
                                            mode="manual" if self.manual_radio.isChecked() else "auto",
                                            boundaries=self.boundaries(), output_count=self.output_count.value())
@@ -394,20 +434,20 @@ class SplitDialog(QDialog):
                 self.plan_table.setRowCount(len(plan['files']))
                 self.plan_table.setMaximumHeight(min(220, 40 + len(plan['files']) * 32))
                 for row, output in enumerate(plan['files']):
-                    a, b = output['tag_range']
                     first, last = output['frame_range']
-                    for col, text in enumerate((output['name'], f"{a}~{b}", f"{first}~{last}", "저장 후 확인")):
+                    ids = tag_number_text(output)
+                    short_ids = ids if len(ids) <= 34 else f"{len(output['tag_indices'])}개 · 번호 펼쳐 보기"
+                    for col, text in enumerate((output['name'], short_ids, f"{first}~{last}", "저장 후 확인")):
                         item = QTableWidgetItem(text)
-                        item.setToolTip(text + "\n" + ", ".join(output['tag_names']))
+                        item.setToolTip(ids + "\n" + ", ".join(output['tag_names']))
                         self.plan_table.setItem(row, col, item)
                 for output in plan["files"]:
-                    a, b = output["tag_range"]
                     first, last = output["frame_range"]
-                    lines.extend([f"\n{output['name']} | 태그 {a}~{b} | 프레임 {first}~{last}",
+                    lines.extend([f"\n{output['name']} | 태그 번호 {tag_number_text(output)} | 프레임 {first}~{last}",
                                   "용량: 저장 후 확인", ", ".join(output["tag_names"])])
                 self.preview_text.setPlainText("\n".join(lines))
             except engine.SplitFailure as exc:
-                self.preview_text.setPlainText("분할 경계를 선택해 주세요." if exc.status == "invalid_boundary" else str(exc))
+                self.preview_text.setPlainText(str(exc))
                 self.plan_status.setText(self.preview_text.toPlainText())
         self._enable_controls()
 
@@ -416,10 +456,11 @@ class SplitDialog(QDialog):
         self.auto_count_area.setVisible(self.auto_radio.isChecked())
         self.output_count.setEnabled(not self.busy and self.auto_radio.isChecked())
         selected = self.records.get(self.current_index())
-        self.manual_radio.setEnabled(not self.busy and selected is not None and selected.status == "ready" and len(selected.details.get('tags', [])) > 1)
+        self.manual_radio.setEnabled(not self.busy and selected is not None and selected.status == "ready" and len(self._selected_groups) > 1)
         self.close_button.setEnabled(not self.busy)
         self.tag_table.setEnabled(not self.busy and self.manual_radio.isChecked())
-        can_execute = any(r.status == "ready" for r in self.records.values())
+        can_execute = any(r.status == "ready" and r.details.get("max_outputs", len(r.details.get("tags", ()))) > 1
+                          for r in self.records.values())
         if self.manual_radio.isChecked():
             can_execute = selected is not None and selected.status == "ready" and bool(self.boundaries())
         self.execute_button.setEnabled(not self.busy and can_execute)

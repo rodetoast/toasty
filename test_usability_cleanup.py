@@ -43,9 +43,9 @@ class CleanupTests(unittest.TestCase):
         original = str(self.root/'asset.aseprite')
         dialog = SaveConfirmationDialog(self.window,{original:[('idle','Idle',False)]})
         self.assertTrue(dialog.local.isChecked())
-        self.assertIn(os.path.normcase(str(self.root/'.aseprite_backup')),os.path.normcase(dialog.location.toPlainText()))
+        self.assertIn(os.path.normcase(str(self.root.resolve()/'.aseprite_backup')),os.path.normcase(dialog.location.toPlainText()))
         dialog.fixed.click()
-        self.assertIn(os.path.normcase(str(fixed/'.aseprite_backup')),os.path.normcase(dialog.location.toPlainText()))
+        self.assertIn(os.path.normcase(str(fixed.resolve()/'.aseprite_backup')),os.path.normcase(dialog.location.toPlainText()))
         dialog.confirm()
         self.assertEqual(dialog.result(),QDialog.DialogCode.Accepted)
         self.assertEqual(dialog.selected_settings['backup_mode'],'fixed')
@@ -84,8 +84,6 @@ class CleanupTests(unittest.TestCase):
 
     def test_structure_diagnostics_distinguish_detected_ranges(self):
         cases = (
-            ([('Parent',1,9),('Child',3,5)],'겹칩니다','Child','3~5'),
-            ([('A',1,2),('Later',3,6),('Earlier',1,2)],'순서','Earlier','1~2'),
             ([('A',1,2),('B',4,9)],'포함되지','3',''),
             ([('A',1,7)],'포함되지','8~9',''),
         )

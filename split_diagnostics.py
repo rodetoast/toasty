@@ -6,6 +6,8 @@ def inspection_reason(result):
     msg = result.message
     if result.status == "no_tags":
         return "애니메이션 태그가 없습니다. Aseprite에서 태그 범위를 지정한 뒤 다시 검사하세요."
+    if msg == "Cannot determine original tag order safely":
+        return "파일의 태그 목록을 Aseprite가 읽은 목록과 안전하게 대응할 수 없어 분할하지 않습니다."
     if result.status != "unsupported_structure":
         return ""
 

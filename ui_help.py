@@ -150,6 +150,7 @@ class HelpContent(QWidget):
         diagram = IntroductionDiagram(split_only=True)
         layout.addWidget(diagram)
         layout.addWidget(text('자동 분할은 출력 개수를, 직접 분할은 나눌 태그 뒤를 선택합니다. 현재 분할할 수 없는 구조는 파일을 선택해 이유를 확인하세요.','muted'))
+        layout.addWidget(text('겹치거나 중첩된 태그는 한 묶음으로 유지합니다. 어떤 태그도 가로지르지 않는 경계만 선택할 수 있으며, 가능한 최대 출력 개수는 파일별로 표시합니다.','muted'))
 
     def plain_text(self):
         return '\n'.join(label.text() for label in self.findChildren(QLabel)

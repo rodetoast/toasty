@@ -59,7 +59,7 @@ def capture(output):
             confirmation.reject()
         split = SplitDialog(window,[next(iter(mods))],'unused',auto_inspect=False)
         try:
-            engine.validate_tags(32,[dict(name='Ready_(Loop)',first=1,last=24),dict(name='Ready',first=8,last=17)])
+            engine.validate_tags(32,[dict(name='Ready_(Loop)',first=1,last=24),dict(name='Recovery',first=28,last=32)])
         except engine.SplitFailure as exc:
             split.records[0] = engine.SplitResult(exc.status,split.files[0],str(exc),details={**exc.details,'bytes':231642},original_unchanged=True)
         split.file_table.item(0,1).setText('231,642')
