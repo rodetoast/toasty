@@ -12,12 +12,11 @@
 
 **운영 0.4.0** · `0.4.0-team-7263f8d` · `tag-master--0.4.0-team-7263f8d.zip` (onefile) · 실행 파일 `AsepriteTagMaster.exe`. [비교 기준 Rod 카탈로그 17](https://github.com/rodetoast/creative-group-releases/releases/tag/rodetoast-catalog-000017)
 
-**v0.5.0 최종 배포 후보 RC3** · `0.5.0-rc3-c2c873f` · 빌드 커밋 `c2c873fdce13a9c5772d05c651e47d37069310f2`.
-두 파일 선택창 레이블과 취소 안내를 보완하고, 합성 파일 크기 안내 및 Windows PE 제품명·버전을 정리했습니다.
-관련 소스 14개, Windows Qt 150% 6개, 패키지 구성/해시·PE·런처 ZIP 검사 통과.
-RC2 핵심 기능은 [독립 Windows 환경에서 통과](https://github.com/rodetoast/southpaw-development-hub/issues/4)했으며, RC3 독립 EXE 재검증은 테스트 PC 대기입니다.
-[RC3 인계](releases/V0.5.0_RC3_HANDOFF.ko.md) · [사용자용 업데이트 내역](release-notes/0.5.0.md) · [RC2 이력](releases/V0.5.0_RC2_HANDOFF.ko.md).
-운영 0.4.0·기존 후보는 보존했으며 운영 서명·카탈로그·정식 게시 없음.
+**v0.5.0 배포 후보 RC4** · `0.5.0-rc4-e2a5608` · 빌드 커밋 `e2a5608b9aa315d1899d8292294381e21acbf92a`.
+[RC3 독립 검증](https://github.com/rodetoast/southpaw-development-hub/issues/4#issuecomment-7403095023)에서 기동·EXE 속성·취소·선택·검수는 통과했으나 두 레이블이 영어로 남았습니다.
+RC4는 Qt 재번역 이후에도 명시 레이블을 복구하도록 변경했습니다. 열린 모달에서 RC3 방식의 실패를 네 진입점에서 재현했고, RC4 관련 소스 14개·Windows Qt 150% 6개 및 패키지 검사가 통과했습니다.
+RC4 독립 EXE 재검증은 대기입니다. [RC4 인계](releases/V0.5.0_RC4_HANDOFF.ko.md) · [사용자용 업데이트 내역](release-notes/0.5.0.md) · [RC3 이력](releases/V0.5.0_RC3_HANDOFF.ko.md).
+운영 0.4.0·기존 후보를 보존했으며 운영 서명·카탈로그·정식 게시 없음.
 
 소스 저장소의 독립 Latest Release는 확인되지 않았습니다.
 
