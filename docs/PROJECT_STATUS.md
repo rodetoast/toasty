@@ -10,15 +10,20 @@
 
 ## 배포 상태
 
-**0.4.0** · `0.4.0-team-7263f8d` · `tag-master--0.4.0-team-7263f8d.zip` (onefile) · 실행 파일 `AsepriteTagMaster.exe`. [Rod 운영 카탈로그](https://github.com/rodetoast/creative-group-releases/releases/tag/rodetoast-catalog-000015)
+**운영 0.4.0** · `0.4.0-team-7263f8d` · `tag-master--0.4.0-team-7263f8d.zip` (onefile) · 실행 파일 `AsepriteTagMaster.exe`. [비교 기준 Rod 카탈로그 17](https://github.com/rodetoast/creative-group-releases/releases/tag/rodetoast-catalog-000017)
+
+**v0.5.0 로컬 배포 후보** · `0.5.0-rc1-f60b609` · 빌드 커밋 `f60b60943abaade36e6e3ee7fb725a6df52dfa23`.
+Windows EXE의 검수·사용자 판단·고정 폴더 백업·저장 후 재열기 및 런처 ZIP 검사 통과.
+운영 서명·게시와 별도 PC에서의 설치/업데이트·롤백은 미실시입니다.
+[런처 인계 및 검증 범위](releases/V0.5.0_LAUNCHER_HANDOFF.ko.md) · [직원용 릴리스 노트](releases/V0.5.0_RELEASE_NOTES.ko.md).
 
 소스 저장소의 독립 Latest Release는 확인되지 않았습니다.
 
 ## 개발과 검증
 
-소스와 운영 표시 버전은 0.4.0이지만 동일한 제품 바이트가 아닙니다. 승인 기준
+현재 후보 소스는 0.5.0이며 운영 0.4.0과 별개입니다. 승인 기준
 19bb676의 분할/안정화 소스를 보존해 별도 개발 worktree에서 UI를 개선했습니다.
-원본 Desktop main/7263f8d 및 미커밋 작업은 그대로 유지했습니다. 새 EXE/ZIP은 만들지 않았습니다.
+원본 Desktop 작업 사본 및 미커밋 작업은 그대로 유지했습니다. v0.5.0 EXE/ZIP은 별도 후보 폴더에 제작했습니다.
 
 **1·2차 구현 이력** 공통 테마, 파일 중심 메인·접이식 치환/로그, 읽기 전용 리포트와 선택 동기화,
 사전 검색/기본 보호, 영구 사용자 오타 규칙, 제안 단어 등록·이번 검수 무시, 분할 프레임 막대,
@@ -126,7 +131,7 @@ worktree 자체 venv가 없어 run_app.bat --check는 환경 생성에서 실패
 README의 main.py 실행, create_build_info.py 및 AsepriteTagMaster.spec 빌드 절차를 따릅니다. [공통 배포 절차](https://github.com/rodetoast/southpaw-development-hub/blob/main/docs/RELEASE_GUIDE.md)
 
 **다음 단계/미검증** GPT의 커밋 고정 이미지 검토와 독립 Windows 물리 입력/네이티브 창 시각·DPI,
-큰 실제 리소스 성능, 네트워크/실제 ACL 백업 및 새 오타 규칙 실사용 확인. 소스 테스트를 EXE·직원 업데이트 검증으로
-간주하지 않습니다. 새 버전·빌드·패키징·운영 배포는 별도 승인 후 진행합니다.
+큰 실제 리소스 성능, 네트워크/실제 ACL 백업 및 새 오타 규칙 실사용 확인. 소스 테스트나 로컬 후보 검증을
+직원 설치·업데이트 완료로 간주하지 않습니다. 운영 후보 반영·서명·게시는 런처 담당의 별도 승인 후 진행합니다.
 
 [README.md](https://github.com/rodetoast/toasty/blob/08d15a900fc05f4c8fe45539114c15435b1c4ed1/README.md) · [AsepriteTagMaster.spec](https://github.com/rodetoast/toasty/blob/08d15a900fc05f4c8fe45539114c15435b1c4ed1/AsepriteTagMaster.spec) · [개발 허브 요약](https://github.com/rodetoast/southpaw-development-hub/blob/main/projects/tag-master.md)
