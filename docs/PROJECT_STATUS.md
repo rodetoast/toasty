@@ -12,10 +12,11 @@
 
 **운영 0.4.0** · `0.4.0-team-7263f8d` · `tag-master--0.4.0-team-7263f8d.zip` (onefile) · 실행 파일 `AsepriteTagMaster.exe`. [비교 기준 Rod 카탈로그 17](https://github.com/rodetoast/creative-group-releases/releases/tag/rodetoast-catalog-000017)
 
-**v0.5.0 로컬 배포 후보** · `0.5.0-rc1-f60b609` · 빌드 커밋 `f60b60943abaade36e6e3ee7fb725a6df52dfa23`.
-Windows EXE의 검수·사용자 판단·고정 폴더 백업·저장 후 재열기 및 런처 ZIP 검사 통과.
-운영 서명·게시와 별도 PC에서의 설치/업데이트·롤백은 미실시입니다.
-[런처 인계 및 검증 범위](releases/V0.5.0_LAUNCHER_HANDOFF.ko.md) · [직원용 릴리스 노트](releases/V0.5.0_RELEASE_NOTES.ko.md).
+**v0.5.0 배포 후보 RC2** · `0.5.0-rc2-54ea6e2` · 빌드 커밋 `54ea6e25ead8fee1bde3bfd8482847fdb9b9df61`.
+파일·폴더 선택창의 탐색 아이콘 대비·크기, 한국어 및 다크 캡션을 보완했습니다.
+관련 소스 27개, Windows Qt 기본/200%에서 신규 4개씩, 패키지 구성/해시와 런처 ZIP 검사 통과.
+RC2 EXE 독립 실기동은 테스트 PC 대기입니다. 운영 서명·카탈로그·정식 게시 없음.
+[RC2 인계](releases/V0.5.0_RC2_HANDOFF.ko.md) · [이전 RC1 실제 EXE 검증](releases/V0.5.0_LAUNCHER_HANDOFF.ko.md) · [직원용 릴리스 노트](releases/V0.5.0_RELEASE_NOTES.ko.md).
 
 소스 저장소의 독립 Latest Release는 확인되지 않았습니다.
 
