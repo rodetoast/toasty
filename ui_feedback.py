@@ -242,10 +242,11 @@ Idle_loop는 같은 의미로 처리하지 않습니다.</p>
 
 
 class RulesDialog(QDialog):
+    TOPIC_SIZES = ((740, 660), (620, 440), (680, 510))
+
     def __init__(self, parent, topic=None):
         super().__init__(parent)
         self.setWindowTitle('도움말')
-        fit_window(self, 740, 660)
         layout = QVBoxLayout(self)
         self.pages = QStackedWidget()
         home = QWidget()
@@ -278,6 +279,7 @@ class RulesDialog(QDialog):
         self.pages.setCurrentIndex(0)
         self.back_button.hide()
         self.topic_buttons[0].setFocus()
+        self.resize_page(440, 340)
 
     def show_topic(self, index):
         from ui_help import HelpContent
@@ -293,3 +295,12 @@ class RulesDialog(QDialog):
         self.scroll.verticalScrollBar().setValue(0)
         self.back_button.show()
         self.back_button.setFocus()
+        self.resize_page(*self.TOPIC_SIZES[index])
+
+    def resize_page(self, width, height):
+        fit_window(self, width, height)
+        if self.isVisible():
+            area = self.screen().availableGeometry()
+            frame = self.frameGeometry()
+            self.move(max(area.left(), min(frame.x(), area.right() - frame.width() + 1)),
+                      max(area.top(), min(frame.y(), area.bottom() - frame.height() + 1)))

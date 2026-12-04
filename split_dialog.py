@@ -3,15 +3,26 @@
 import json
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QThread, QUrl, pyqtSignal
+from PyQt6.QtCore import Qt, QThread, QUrl, QSignalBlocker, pyqtSignal
 from PyQt6.QtGui import QDesktopServices, QColor, QPainter, QPen
 from PyQt6.QtWidgets import (QDialog, QHBoxLayout, QHeaderView, QLabel, QMessageBox,
                              QPushButton, QRadioButton, QTableWidget, QTableWidgetItem,
-                             QTabWidget, QTextEdit, QVBoxLayout, QWidget, QStyledItemDelegate, QSpinBox)
+                             QTabWidget, QTextEdit, QVBoxLayout, QWidget, QStyledItemDelegate, QSpinBox,
+                             QStyleOptionViewItem)
 from ui_theme import apply_theme, button, line_icon
 from split_diagnostics import inspection_reason
 
 import split_engine as engine
+
+MANUAL_MARK_ROLE = Qt.ItemDataRole.UserRole + 1
+BOUNDARY_ROLE = Qt.ItemDataRole.UserRole + 2
+OUTPUT_ROLE = Qt.ItemDataRole.UserRole + 3
+AUTO_CUT_ROLE = Qt.ItemDataRole.UserRole + 4
+AUTO_MODE_ROLE = Qt.ItemDataRole.UserRole + 5
+
+
+def output_color(number):
+    return QColor(("#7146BD", "#435A83", "#356B62")[(number - 1) % 3])
 
 
 STATUS_LABELS = {
@@ -117,7 +128,7 @@ class FrameRangeBar(QWidget):
         for index, (a, b) in enumerate(self.ranges):
             covered += b - a + 1
             right = round(self.width() * covered / total)
-            painter.fillRect(left, 4, max(0, right - left - 2), 34, QColor("#7146BD" if index % 2 == 0 else "#435A83"))
+            painter.fillRect(left, 4, max(0, right - left - 2), 34, output_color(index + 1))
             painter.setPen(QColor("#F5F3FF"))
             if right - left > 85:
                 painter.drawText(left, 4, right - left - 2, 34, Qt.AlignmentFlag.AlignCenter, f"_{index + 1} · {a}~{b}")
@@ -125,11 +136,22 @@ class FrameRangeBar(QWidget):
 
 
 class BoundaryDelegate(QStyledItemDelegate):
+    def initStyleOption(self, option, index):
+        super().initStyleOption(option, index)
+        if index.column() == 0 and index.data(AUTO_MODE_ROLE):
+            option.features &= ~QStyleOptionViewItem.ViewItemFeature.HasCheckIndicator
+
     def paint(self, painter, option, index):
         super().paint(painter, option, index)
-        if index.data(Qt.ItemDataRole.UserRole + 1):
+        output = index.data(OUTPUT_ROLE)
+        if output and index.column() == 0:
+            rect = option.rect
+            painter.fillRect(rect.left(), rect.top(), 4, rect.height(), output_color(output))
+        manual_mark = index.data(MANUAL_MARK_ROLE)
+        if manual_mark or index.data(AUTO_CUT_ROLE):
             painter.save()
-            painter.setPen(QPen(QColor("#9F87E4"), 2, Qt.PenStyle.DashLine))
+            painter.setPen(QPen(QColor("#9F87E4"), 2, Qt.PenStyle.DashLine) if manual_mark
+                           else QPen(output_color(output), 2))
             painter.drawLine(option.rect.bottomLeft(), option.rect.bottomRight())
             painter.restore()
 
@@ -331,7 +353,7 @@ class SplitDialog(QDialog):
 
     def boundaries(self):
         return [row + 1 for row in range(self.tag_table.rowCount())
-                if self.tag_table.item(row, 0).flags() & Qt.ItemFlag.ItemIsEnabled
+                if self.tag_table.item(row, 0).data(BOUNDARY_ROLE)[0] == "safe"
                 and self.tag_table.item(row, 0).checkState() == Qt.CheckState.Checked]
 
     def _select_file(self, *args):
@@ -376,6 +398,7 @@ class SplitDialog(QDialog):
                 description = "파일이 끝나는 지점은 분할할 수 없습니다."
                 status = "파일 끝"
             check = QTableWidgetItem(status)
+            check.setData(BOUNDARY_ROLE, (availability, status, description, edge))
             check.setToolTip(description)
             flags = Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsSelectable
             if availability == "safe":
@@ -404,16 +427,10 @@ class SplitDialog(QDialog):
             return
         self.frame_bar.set_ranges([])
         self.plan_table.setRowCount(0)
-        self._populating = True
-        for row in range(self.tag_table.rowCount()):
-            marked = self.tag_table.item(row, 0).checkState() == Qt.CheckState.Checked
-            for col in range(self.tag_table.columnCount()):
-                self.tag_table.item(row, col).setData(Qt.ItemDataRole.UserRole + 1, marked and self.manual_radio.isChecked())
-        self._populating = False
         record = self.records.get(self.current_index())
-        self.tag_table.setEnabled(not self.busy and self.manual_radio.isChecked())
         if record is None:
             return
+        files = []
         if record.status != "ready":
             self.preview_text.setPlainText(format_result(record))
             self.plan_status.setText(inspection_reason(record) or STATUS_LABELS.get(record.status, record.status))
@@ -429,7 +446,8 @@ class SplitDialog(QDialog):
                                            mode="manual" if self.manual_radio.isChecked() else "auto",
                                            boundaries=self.boundaries(), output_count=self.output_count.value())
                 lines = [f"{'직접' if self.manual_radio.isChecked() else '자동'} 분할: {len(plan['files'])}개 구간 · 실행과 동일한 계획"]
-                self.frame_bar.set_ranges(plan['files'])
+                files = plan['files']
+                self.frame_bar.set_ranges(files)
                 self.plan_status.setText(lines[0])
                 self.plan_table.setRowCount(len(plan['files']))
                 self.plan_table.setMaximumHeight(min(220, 40 + len(plan['files']) * 32))
@@ -449,7 +467,52 @@ class SplitDialog(QDialog):
             except engine.SplitFailure as exc:
                 self.preview_text.setPlainText(str(exc))
                 self.plan_status.setText(self.preview_text.toPlainText())
+        self._render_tag_plan(files)
         self._enable_controls()
+
+    def _render_tag_plan(self, files):
+        manual = self.manual_radio.isChecked()
+        assignments = {tag_index: (number, output["frame_range"])
+                       for number, output in enumerate(files, 1)
+                       for tag_index in output["tag_indices"]} if not manual else {}
+        with QSignalBlocker(self.tag_table):
+            self.tag_table.horizontalHeaderItem(0).setText("이 태그 뒤 분할" if manual else "출력 구간")
+            for row in range(self.tag_table.rowCount()):
+                item = self.tag_table.item(row, 0)
+                availability, status, description, edge = item.data(BOUNDARY_ROLE)
+                output, frame_range = assignments.get(row + 1, (None, None))
+                cut = bool(output and output < len(files) and availability == "safe" and edge == frame_range[1])
+                if not manual:
+                    status = f"출력 {output}" if output else "계획 없음"
+                    if cut:
+                        status += " · 경계"
+                    if output:
+                        first, last = frame_range
+                        description = f"출력 {output} · 원본 {first}~{last}프레임\n{description}"
+                item.setText(status)
+                item.setToolTip(description)
+                item.setData(AUTO_MODE_ROLE, not manual)
+                marked = manual and availability == "safe" and item.checkState() == Qt.CheckState.Checked
+                for col in range(self.tag_table.columnCount()):
+                    cell = self.tag_table.item(row, col)
+                    cell.setData(OUTPUT_ROLE, output)
+                    cell.setData(AUTO_CUT_ROLE, cut)
+                    cell.setData(MANUAL_MARK_ROLE, marked)
+                    if col:
+                        cell.setToolTip(f"{cell.text()}\n{description}")
+
+    def _lock_boundary_edits(self):
+        manual = self.manual_radio.isChecked()
+        with QSignalBlocker(self.tag_table):
+            for row in range(self.tag_table.rowCount()):
+                item = self.tag_table.item(row, 0)
+                safe = item.data(BOUNDARY_ROLE)[0] == "safe"
+                flags = Qt.ItemFlag.ItemIsSelectable
+                if not manual or safe:
+                    flags |= Qt.ItemFlag.ItemIsEnabled
+                if manual and safe and not self.busy:
+                    flags |= Qt.ItemFlag.ItemIsUserCheckable
+                item.setFlags(flags)
 
     def _enable_controls(self):
         self.auto_radio.setEnabled(not self.busy)
@@ -458,7 +521,7 @@ class SplitDialog(QDialog):
         selected = self.records.get(self.current_index())
         self.manual_radio.setEnabled(not self.busy and selected is not None and selected.status == "ready" and len(self._selected_groups) > 1)
         self.close_button.setEnabled(not self.busy)
-        self.tag_table.setEnabled(not self.busy and self.manual_radio.isChecked())
+        self._lock_boundary_edits()
         can_execute = any(r.status == "ready" and r.details.get("max_outputs", len(r.details.get("tags", ()))) > 1
                           for r in self.records.values())
         if self.manual_radio.isChecked():

@@ -281,8 +281,8 @@ class GuiTests(unittest.TestCase):
             available = window.screen().availableGeometry()
             window.show()
             APP.processEvents()
-            self.assertEqual(window.width(), min(720, available.width() - 40))
-            self.assertEqual(window.height(), min(900, available.height() - 60))
+            self.assertEqual(window.width(), min(440, available.width() - 40))
+            self.assertEqual(window.height(), min(760, available.height() - 60))
             self.assertTrue(window.path_label.wordWrap())
         finally:
             window.close()

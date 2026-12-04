@@ -1,6 +1,6 @@
 # Aseprite Tag Tools 개발 현황
 
-확인일 2026-12-02 · 기본 브랜치 `main` · [UI 개발 브랜치](https://github.com/rodetoast/toasty/tree/codex/tagmaster-ui-refresh-20261201) · [시각 도움말 구현 7133619](https://github.com/rodetoast/toasty/commit/713361913f59857ffb5e7796c8a5df9b01d34843)
+확인일 2026-12-04 · 기본 브랜치 `main` · [UI 개발 브랜치](https://github.com/rodetoast/toasty/tree/codex/tagmaster-ui-refresh-20261201)
 
 애니메이터가 Aseprite 태그 이름과 속성을 규칙에 맞춰 일괄 검수·수정합니다.
 
@@ -76,6 +76,14 @@ worktree 자체 venv가 없어 run_app.bat --check는 환경 생성에서 실패
 [담당 GPT 인계 및 화면별 적용 참고](design-references/southpaw-ui-refresh/README.md).
 
 ## 패키징과 다음 단계
+
+**Windows UI 후속 (2026-12-04, 기준 4216b4d)** 도움말 목록은 440×340 논리 픽셀을 기준으로
+열고 같은 창에서 주제별로 확장·복귀합니다. 단어 바꾸기와 사용자 오타 규칙 표는 셀 입력칸의
+세로 패딩만 줄이고 폰트 높이에 맞춰 행을 확보합니다. 자동 분할 표는 읽기·선택·스크롤을 허용하고
+경계 수정만 잠급니다. 안전 경계로 생성된 출력 번호·색상은 하단 프레임 막대와 일치합니다.
+관련 65개, Windows Qt 신규 4개, 오프스크린 200% 신규 4개 및 문법 검사 통과.
+분할 엔진·저장·사용자 데이터·버전·운영 배포 변경 없음.
+[대표 Qt 화면과 검증 범위](ui-reviews/windows-ui-fixes-20261204/README.md).
 
 **검수 판단 UX·컴팩트 창 (97fe388 승인)** 리포트 상단 안내와 행별 이름/오타 확인 팝업,
 후보·유지·제외와 미확인 동일 후보만 선택 적용, 색/문구/아이콘 상태, 재판단을 제공합니다.

@@ -29,6 +29,27 @@ def section(layout, title, role="section"):
     return row
 
 
+class WordCellDelegate(QStyledItemDelegate):
+    def createEditor(self, parent, option, index):
+        editor = QLineEdit(parent)
+        editor.setStyleSheet("QLineEdit { padding: 2px 6px; }")
+        return editor
+
+    def updateEditorGeometry(self, editor, option, index):
+        editor.setGeometry(option.rect.adjusted(1, 1, -1, -1))
+
+
+def configure_word_table(table):
+    delegate = WordCellDelegate(table)
+    table.setItemDelegate(delegate)
+    probe = delegate.createEditor(table.viewport(), None, None)
+    probe.ensurePolished()
+    row_height = max(36, probe.minimumSizeHint().height() + 4)
+    probe.deleteLater()
+    table.verticalHeader().setMinimumSectionSize(row_height)
+    table.verticalHeader().setDefaultSectionSize(row_height)
+
+
 class FilePathDelegate(QStyledItemDelegate):
     """Display names first without changing the item's full-path identity."""
     def sizeHint(self, option, index):
@@ -120,7 +141,7 @@ def build_workspace(window):
     window.replace_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
     window.replace_table.setMinimumHeight(85)
     window.replace_table.setMaximumHeight(110)
-    window.replace_table.verticalHeader().setDefaultSectionSize(32)
+    configure_word_table(window.replace_table)
     rules.addWidget(window.replace_table)
     actions = QHBoxLayout()
     actions.addWidget(button("규칙 추가", window.add_replace_row))
@@ -220,6 +241,7 @@ class DictionaryDialog(QDialog):
         rules_layout.addWidget(self.default_rules)
         rules_layout.addWidget(label("사용자 오타 규칙 · 저장 후 계속 적용", "section"))
         self.rules = QTableWidget(0, 2)
+        configure_word_table(self.rules)
         self.rules.setHorizontalHeaderLabels(["잘못된 단어", "올바른 단어"])
         self.rules.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         for source, target in sorted(self.typo_rules.items()):
