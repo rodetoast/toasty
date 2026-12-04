@@ -24,8 +24,8 @@ class IdentityTests(unittest.TestCase):
 
     def test_display_name_and_storage_identity(self):
         self.assertEqual(m.APP_NAME, 'Aseprite Tag Tools')
-        self.assertEqual(m.APP_VERSION, '0.4.0')
-        self.assertEqual(self.window.windowTitle(), 'Aseprite Tag Tools v0.4.0')
+        self.assertEqual(m.APP_VERSION, '0.5.0')
+        self.assertEqual(self.window.windowTitle(), 'Aseprite Tag Tools v0.5.0')
         self.assertIn(m.APP_NAME, m.format_about_message())
         self.assertNotEqual(QApplication.applicationDisplayName(), m.APP_NAME)
         self.assertEqual(Path(m.SETTINGS_FILE_PATH).name, 'settings.json')

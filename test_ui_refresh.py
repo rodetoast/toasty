@@ -36,7 +36,7 @@ class RefreshTests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_source_and_data_contract(self):
-        self.assertEqual(m.APP_VERSION, "0.4.0")
+        self.assertEqual(m.APP_VERSION, "0.5.0")
         self.assertFalse(hasattr(engine, 'MAX_FILE_SIZE'))
         self.assertEqual(list(self.root.iterdir()), [])
         self.assertFalse(self.window.btn_analyze.isEnabled())

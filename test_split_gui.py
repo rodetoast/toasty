@@ -270,7 +270,7 @@ class GuiTests(unittest.TestCase):
             with patch.object(main.ReportDialog, "exec", return_value=0) as report:
                 window.show_report(analysis)
             report.assert_called_once()
-            self.assertEqual(main.APP_VERSION, "0.4.0")
+            self.assertEqual(main.APP_VERSION, "0.5.0")
         finally:
             window.close()
 

@@ -23,7 +23,7 @@ from split_dialog import SplitDialog
 from split_engine import collect_input_files
 
 APP_NAME = "Aseprite Tag Tools"
-APP_VERSION = "0.4.0"
+APP_VERSION = "0.5.0"
 APP_BUILD = "dev"
 APP_COMMIT = "unknown"
 APP_BUILD_DATE = "unknown"

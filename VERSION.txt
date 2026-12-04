@@ -1,13 +1,13 @@
 Aseprite Tag Tools
-Version: v0.4.0
+Version: v0.5.0
 
 Build hash is generated at package time and shown inside the app.
 
 Recommended release folder:
-AsepriteTagMaster_v0.4.0_<build>_Release
+AsepriteTagTools_v0.5.0_<build>_Candidate
 
 Recommended zip:
-AsepriteTagMaster_v0.4.0_YYYYMMDD_<build>.zip
+tag-master--0.5.0-rc1-<build>.zip
 
 Release package contents:
 - AsepriteTagMaster.exe
@@ -15,4 +15,4 @@ Release package contents:
 - VERSION.txt
 
 Notes:
-- This release includes report summary UX, spelling suggestion separation, safer collision handling, backup, and save verification.
+- v0.5.0 refreshes the review workspace, adds safer spelling decisions and tag-boundary splitting, and retains backup and save verification.

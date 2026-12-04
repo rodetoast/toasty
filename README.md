@@ -71,8 +71,8 @@ python main.py
 
 ## 릴리즈 패키징 정책
 
-- 권장 릴리즈 폴더명: `AsepriteTagMaster_v0.4.0_5f7f9f4_Release`
-- 권장 zip 파일명: `AsepriteTagMaster_v0.4.0_20260710_5f7f9f4.zip`
+- 후보 폴더명: `AsepriteTagTools_v0.5.0_<build>_Candidate`
+- 런처 인계 ZIP: `tag-master--0.5.0-rc1-<build>.zip` (`app_id--release_id.zip`)
 - zip 내부 구성:
   - `AsepriteTagMaster.exe`
   - `custom_dictionary.json`
@@ -88,3 +88,8 @@ venv\Scripts\python.exe -m PyInstaller --clean --noconfirm AsepriteTagMaster.spe
 ```
 
 `_build_info.py`는 빌드 시점 생성 파일이며 git에 커밋하지 않습니다.
+
+런처 계약: onefile, 실행 파일 `AsepriteTagMaster.exe`, 작업 디렉터리 `.`.
+필수 경로는 `custom_dictionary.json`, `VERSION.txt`입니다. 업데이트에서는 기존
+`custom_dictionary.json`, `settings.json`, `aseprite_tag_master_error.log`를 보존합니다.
+설정 및 로그는 새 ZIP에 넣지 않고, 런처용 아이콘 `assets/product/launcher-icon.png`는 별도로 인계합니다.
