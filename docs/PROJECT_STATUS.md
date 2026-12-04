@@ -12,11 +12,12 @@
 
 **운영 0.4.0** · `0.4.0-team-7263f8d` · `tag-master--0.4.0-team-7263f8d.zip` (onefile) · 실행 파일 `AsepriteTagMaster.exe`. [비교 기준 Rod 카탈로그 17](https://github.com/rodetoast/creative-group-releases/releases/tag/rodetoast-catalog-000017)
 
-**v0.5.0 배포 후보 RC2** · `0.5.0-rc2-54ea6e2` · 빌드 커밋 `54ea6e25ead8fee1bde3bfd8482847fdb9b9df61`.
-파일·폴더 선택창의 탐색 아이콘 대비·크기, 한국어 및 다크 캡션을 보완했습니다.
-관련 소스 27개, Windows Qt 기본/200%에서 신규 4개씩, 패키지 구성/해시와 런처 ZIP 검사 통과.
-RC2 EXE 독립 실기동은 테스트 PC 대기입니다. 운영 서명·카탈로그·정식 게시 없음.
-[RC2 인계](releases/V0.5.0_RC2_HANDOFF.ko.md) · [이전 RC1 실제 EXE 검증](releases/V0.5.0_LAUNCHER_HANDOFF.ko.md) · [직원용 릴리스 노트](releases/V0.5.0_RELEASE_NOTES.ko.md).
+**v0.5.0 최종 배포 후보 RC3** · `0.5.0-rc3-c2c873f` · 빌드 커밋 `c2c873fdce13a9c5772d05c651e47d37069310f2`.
+두 파일 선택창 레이블과 취소 안내를 보완하고, 합성 파일 크기 안내 및 Windows PE 제품명·버전을 정리했습니다.
+관련 소스 14개, Windows Qt 150% 6개, 패키지 구성/해시·PE·런처 ZIP 검사 통과.
+RC2 핵심 기능은 [독립 Windows 환경에서 통과](https://github.com/rodetoast/southpaw-development-hub/issues/4)했으며, RC3 독립 EXE 재검증은 테스트 PC 대기입니다.
+[RC3 인계](releases/V0.5.0_RC3_HANDOFF.ko.md) · [사용자용 업데이트 내역](release-notes/0.5.0.md) · [RC2 이력](releases/V0.5.0_RC2_HANDOFF.ko.md).
+운영 0.4.0·기존 후보는 보존했으며 운영 서명·카탈로그·정식 게시 없음.
 
 소스 저장소의 독립 Latest Release는 확인되지 않았습니다.
 
