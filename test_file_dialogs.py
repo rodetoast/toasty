@@ -12,6 +12,7 @@ from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QFileDialog, QLabel, QToolButton
 
 import ui_file_dialogs as picker
+import main
 
 
 class FileDialogTests(unittest.TestCase):
@@ -67,6 +68,15 @@ class FileDialogTests(unittest.TestCase):
             self.assertTrue(any("파일" in x.text() for x in dialog.findChildren(QLabel)))
         self.assertEqual(QCoreApplication.translate("QFileDialog", "File &name:"), original)
 
+    def test_missing_korean_labels_are_set_for_every_picker_mode(self):
+        for mode in (QFileDialog.FileMode.ExistingFiles, QFileDialog.FileMode.ExistingFile,
+                     QFileDialog.FileMode.Directory):
+            with self.subTest(mode=mode), picker.korean_qt_dialog():
+                dialog = self.dialog(mode)
+                self.assertEqual(dialog.findChild(QLabel, "lookInLabel").text(), "찾는 위치(&L):")
+                self.assertEqual(dialog.findChild(QLabel, "fileTypeLabel").text(), "파일 형식(&T):")
+                self.assertIsNotNone(dialog.findChild(QLabel, "lookInLabel").buddy())
+
     def test_entry_point_modes_and_cancel(self):
         with patch.object(picker, "_select", return_value=[]) as select:
             self.assertEqual(picker.select_work_files(None), [])
@@ -86,3 +96,21 @@ class FileDialogTests(unittest.TestCase):
         dialog = self.dialog(QFileDialog.FileMode.ExistingFile, start=exe, name_filter="실행 파일 (*.exe)")
         self.assertEqual(dialog.nameFilters(), ["실행 파일 (*.exe)"])
         self.assertEqual([Path(path) for path in dialog.selectedFiles()], [exe])
+
+
+class FilePickerCancelTests(unittest.TestCase):
+    setUp = fixtures.RefreshTests.setUp
+    tearDown = fixtures.RefreshTests.tearDown
+
+    def test_cancel_leaves_status_log_and_selection_unchanged(self):
+        window = self.window
+        window.set_work_status("기존 작업 상태")
+        status = window.recent_status.text()
+        log = window.log_box.toPlainText()
+        with patch.object(main, "select_work_files", return_value=[]), patch.object(
+                main, "collect_input_files") as collect:
+            window.choose_files()
+        collect.assert_not_called()
+        self.assertEqual(window.recent_status.text(), status)
+        self.assertEqual(window.log_box.toPlainText(), log)
+        self.assertEqual(window.file_list.count(), 0)

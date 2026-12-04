@@ -1377,7 +1377,8 @@ class MainWindow(QMainWindow):
 
     def choose_files(self):
         files = select_work_files(self)
-        self.add_files(collect_input_files(files))
+        if files:
+            self.add_files(collect_input_files(files))
 
     def choose_folder(self):
         folder = select_folder(self, "작업 폴더 추가")

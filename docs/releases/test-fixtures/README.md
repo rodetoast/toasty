@@ -1,6 +1,6 @@
 # 독립 Windows 검증용 합성 데이터
 
-`synthetic.aseprite`는 Aseprite 1.3.18.6에서 이번 시험용으로 생성한 8×8/4프레임 파일입니다. 업무 원본에서 가져온 자료가 없습니다.
+`synthetic.aseprite`는 Aseprite 1.3.18.6에서 이번 시험용으로 생성한 16×16/4프레임 파일입니다. 업무 원본에서 가져온 자료가 없습니다.
 SHA-256: `d21ff8dc06f5274d4c488fbd6bdaFC52e52aea06379f23974e835cc79f7bbd8e` (대소문자 무관).
 
 1. 파일을 격리 작업 폴더에 복사해 `review-copy.aseprite`에서만 작업합니다. 원본 픽스처는 수정하지 않습니다.
