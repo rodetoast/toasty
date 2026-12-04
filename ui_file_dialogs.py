@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from PyQt6.QtCore import QLibraryInfo, QSize, QTranslator
-from PyQt6.QtWidgets import QApplication, QDialog, QFileDialog, QLabel, QToolButton
+from PyQt6.QtWidgets import QApplication, QDialog, QFileDialog, QToolButton
 
 from ui_theme import apply_theme, line_icon
 
@@ -52,11 +52,9 @@ def create_file_dialog(parent, title, mode, *, start="", name_filter=""):
         dialog.setOption(QFileDialog.Option.ShowDirsOnly)
     if name_filter:
         dialog.setNameFilter(name_filter)
-    # Qt's Korean catalog omits the mnemonic-bearing forms of these two labels.
-    for object_name, label in (("lookInLabel", "찾는 위치(&L):"), ("fileTypeLabel", "파일 형식(&T):")):
-        widget = dialog.findChild(QLabel, object_name)
-        if widget is not None:
-            widget.setText(label)
+    # Store explicit labels in QFileDialog so Qt restores them on LanguageChange.
+    dialog.setLabelText(QFileDialog.DialogLabel.LookIn, "찾는 위치(&L):")
+    dialog.setLabelText(QFileDialog.DialogLabel.FileType, "파일 형식(&T):")
     if start:
         path = Path(start)
         if mode == QFileDialog.FileMode.Directory or path.is_dir():

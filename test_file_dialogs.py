@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 import test_ui_refresh as fixtures
-from PyQt6.QtCore import QCoreApplication
+from PyQt6.QtCore import QCoreApplication, QEvent, QTimer
 from PyQt6.QtGui import QIcon
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QFileDialog, QLabel, QToolButton
@@ -68,14 +68,42 @@ class FileDialogTests(unittest.TestCase):
             self.assertTrue(any("파일" in x.text() for x in dialog.findChildren(QLabel)))
         self.assertEqual(QCoreApplication.translate("QFileDialog", "File &name:"), original)
 
-    def test_missing_korean_labels_are_set_for_every_picker_mode(self):
-        for mode in (QFileDialog.FileMode.ExistingFiles, QFileDialog.FileMode.ExistingFile,
-                     QFileDialog.FileMode.Directory):
-            with self.subTest(mode=mode), picker.korean_qt_dialog():
-                dialog = self.dialog(mode)
-                self.assertEqual(dialog.findChild(QLabel, "lookInLabel").text(), "찾는 위치(&L):")
-                self.assertEqual(dialog.findChild(QLabel, "fileTypeLabel").text(), "파일 형식(&T):")
-                self.assertIsNotNone(dialog.findChild(QLabel, "lookInLabel").buddy())
+    def test_korean_labels_survive_visible_modal_and_language_change(self):
+        create = picker.create_file_dialog
+        entries = (
+            ("files", lambda: picker.select_work_files(None), []),
+            ("folder", lambda: picker.select_folder(None, "작업 폴더 추가"), ""),
+            ("backup", lambda: picker.select_folder(None, "고정 백업 폴더", str(self.folder)), ""),
+            ("aseprite", lambda: picker.select_aseprite(None, str(self.folder / "aseprite.exe")), ""),
+        )
+        expected = (True, "찾는 위치(&L):", "파일 형식(&T):", True)
+        for entry, select, cancelled in entries:
+            with self.subTest(entry=entry):
+                observed = []
+
+                def capture(dialog):
+                    look = dialog.findChild(QLabel, "lookInLabel")
+                    kind = dialog.findChild(QLabel, "fileTypeLabel")
+                    return (dialog.isVisible(), look.text(), kind.text(), look.buddy() is not None)
+
+                def create_and_observe(*args, **kwargs):
+                    dialog = create(*args, **kwargs)
+
+                    def sample_visible_dialog():
+                        try:
+                            observed.append(capture(dialog))
+                            QCoreApplication.sendEvent(dialog, QEvent(QEvent.Type.LanguageChange))
+                            observed.append(capture(dialog))
+                        finally:
+                            dialog.reject()
+
+                    # Inspect the real modal event loop, without delaying the product UI.
+                    QTimer.singleShot(0, sample_visible_dialog)
+                    return dialog
+
+                with patch.object(picker, "create_file_dialog", side_effect=create_and_observe):
+                    self.assertEqual(select(), cancelled)
+                self.assertEqual(observed, [expected, expected])
 
     def test_entry_point_modes_and_cancel(self):
         with patch.object(picker, "_select", return_value=[]) as select:

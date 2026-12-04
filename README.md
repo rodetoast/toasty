@@ -72,7 +72,7 @@ python main.py
 ## 릴리즈 패키징 정책
 
 - 후보 폴더명: `AsepriteTagTools_v0.5.0_<build>_Candidate`
-- 런처 인계 ZIP: `tag-master--0.5.0-rc3-<build>.zip` (`app_id--release_id.zip`)
+- 런처 인계 ZIP: `tag-master--0.5.0-rc4-<build>.zip` (`app_id--release_id.zip`)
 - zip 내부 구성:
   - `AsepriteTagMaster.exe`
   - `custom_dictionary.json`
