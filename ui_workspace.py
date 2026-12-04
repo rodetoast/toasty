@@ -6,9 +6,10 @@ from PyQt6.QtCore import Qt, QThread, pyqtSignal, QSize, QRectF
 from PyQt6.QtGui import QFont, QColor, QPainter, QPen
 from PyQt6.QtWidgets import (QDialog, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QLineEdit, QTableWidget, QTableWidgetItem, QHeaderView, QTabWidget, QMessageBox,
-    QTextEdit, QScrollArea, QAbstractItemView, QFileDialog, QStyle, QStyledItemDelegate, QStyleOptionViewItem, QComboBox, QGroupBox)
+    QTextEdit, QScrollArea, QAbstractItemView, QStyle, QStyledItemDelegate, QStyleOptionViewItem, QComboBox, QGroupBox)
 
 from ui_theme import apply_theme, button, fit_window, line_icon
+from ui_file_dialogs import select_aseprite
 from dictionary_rules import validate_typo_rules
 from host_status import HostStatus, status_for_path, path_key
 
@@ -437,7 +438,7 @@ class SettingsDialog(QDialog):
             widget.setEnabled(enabled)
 
     def browse(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Aseprite 실행 파일", self.path.text(), "Executable (*.exe)")
+        path = select_aseprite(self, self.path.text())
         if path:
             self.path.setText(path)
 

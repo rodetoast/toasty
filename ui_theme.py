@@ -92,17 +92,16 @@ def indicator_styles():
     """
 
 
-def line_icon(name):
+def line_icon(name, *, size=20, colors=("#B7B9CB", "#F5F3FF", "#9296AC")):
     path = ASSETS / "icons" / (name + ".svg")
     result = QIcon()
     if not path.exists():
         return result
     svg = path.read_text(encoding="utf-8")
     ratio = QApplication.instance().devicePixelRatio() if QApplication.instance() else 1
-    for mode, color in ((QIcon.Mode.Normal, "#B7B9CB"), (QIcon.Mode.Active, "#F5F3FF"),
-                        (QIcon.Mode.Disabled, "#9296AC")):
+    for mode, color in zip((QIcon.Mode.Normal, QIcon.Mode.Active, QIcon.Mode.Disabled), colors):
         renderer = QSvgRenderer(svg.replace("currentColor", color).encode())
-        pixmap = QPixmap(round(20 * ratio), round(20 * ratio))
+        pixmap = QPixmap(round(size * ratio), round(size * ratio))
         pixmap.fill(Qt.GlobalColor.transparent)
         painter = QPainter(pixmap)
         renderer.render(painter)

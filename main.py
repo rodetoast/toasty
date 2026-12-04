@@ -11,7 +11,7 @@ from datetime import datetime
 import wordninja
 from thefuzz import process, fuzz
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QLabel, QVBoxLayout, 
-                             QWidget, QPushButton, QFileDialog, QTextEdit, QMessageBox,
+                             QWidget, QPushButton, QTextEdit, QMessageBox,
                              QListWidget, QHBoxLayout, QLineEdit, QDialog, QTableWidget,
                              QTableWidgetItem, QHeaderView, QGroupBox, QGridLayout,
                              QCheckBox, QScrollArea)
@@ -21,6 +21,7 @@ from PyQt6.QtWidgets import QGridLayout, QAbstractItemView, QMenu
 from dictionary_rules import WordDictionary, validate_typo_rules
 from split_dialog import SplitDialog
 from split_engine import collect_input_files
+from ui_file_dialogs import select_aseprite, select_folder, select_work_files
 
 APP_NAME = "Aseprite Tag Tools"
 APP_VERSION = "0.5.0"
@@ -1375,11 +1376,11 @@ class MainWindow(QMainWindow):
         RulesDialog(self).exec()
 
     def choose_files(self):
-        files, _ = QFileDialog.getOpenFileNames(self, "작업 파일 추가", "", "Aseprite (*.ase *.aseprite)")
+        files = select_work_files(self)
         self.add_files(collect_input_files(files))
 
     def choose_folder(self):
-        folder = QFileDialog.getExistingDirectory(self, "작업 폴더 추가")
+        folder = select_folder(self, "작업 폴더 추가")
         if folder:
             self.add_files(collect_input_files([folder]))
 
@@ -1449,7 +1450,7 @@ class MainWindow(QMainWindow):
         self.replace_preview.setVisible(bool(notices))
 
     def change_aseprite_path(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Select aseprite.exe", "", "Executable (*.exe)")
+        path = select_aseprite(self, self.aseprite_path)
         if path:
             self.aseprite_path = path
             self.path_label.setText(f"Aseprite Path: {self.aseprite_path}")

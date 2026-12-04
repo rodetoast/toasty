@@ -1,0 +1,88 @@
+"""Scoped QFileDialog navigation, translations and selection contracts."""
+
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import test_ui_refresh as fixtures
+from PyQt6.QtCore import QCoreApplication
+from PyQt6.QtGui import QIcon
+from PyQt6.QtTest import QTest
+from PyQt6.QtWidgets import QFileDialog, QLabel, QToolButton
+
+import ui_file_dialogs as picker
+
+
+class FileDialogTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="att_file_dialog_")
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.folder = self.root / "sub"
+        self.folder.mkdir()
+        for name in ("sample.aseprite", "another.ase", "aseprite.exe"):
+            (self.folder / name).touch()
+
+    def dialog(self, mode, *, start=None, name_filter=""):
+        dialog = picker.create_file_dialog(None, "파일 선택", mode, start=str(start or self.folder),
+                                           name_filter=name_filter)
+        self.addCleanup(dialog.deleteLater)
+        return dialog
+
+    def test_toolbar_has_bright_accessible_icons_and_native_navigation(self):
+        dialog = self.dialog(QFileDialog.FileMode.ExistingFiles)
+        dialog.show()
+        self.addCleanup(dialog.close)
+        QTest.qWait(20)
+        self.assertTrue(dialog.testOption(QFileDialog.Option.DontUseNativeDialog))
+        buttons = {name: dialog.findChild(QToolButton, name) for name in picker.NAVIGATION}
+        for name, button in buttons.items():
+            self.assertIsNotNone(button, name)
+            self.assertEqual((button.width(), button.iconSize().width()), (34, 22), name)
+            self.assertEqual(button.accessibleName(), picker.NAVIGATION[name][1])
+            active = button.icon().pixmap(button.iconSize(), QIcon.Mode.Normal).toImage()
+            disabled = button.icon().pixmap(button.iconSize(), QIcon.Mode.Disabled).toImage()
+            self.assertNotEqual(active, disabled)
+            self.assertFalse(button.icon().isNull())
+        self.assertFalse(buttons["forwardButton"].isEnabled())
+        buttons["toParentButton"].click()
+        self.assertEqual(Path(dialog.directory().absolutePath()), self.root)
+        buttons["backButton"].click()
+        self.assertEqual(Path(dialog.directory().absolutePath()), self.folder)
+        buttons["forwardButton"].click()
+        self.assertEqual(Path(dialog.directory().absolutePath()), self.root)
+        buttons["detailModeButton"].click()
+        self.assertEqual(dialog.viewMode(), QFileDialog.ViewMode.Detail)
+        buttons["listModeButton"].click()
+        self.assertEqual(dialog.viewMode(), QFileDialog.ViewMode.List)
+        if fixtures.APP.platformName() == "windows":
+            QTest.qWait(30)
+            self.assertTrue(dialog.property("_dark_caption_supported"))
+
+    def test_korean_widgets_are_scoped_to_file_dialog_lifetime(self):
+        original = QCoreApplication.translate("QFileDialog", "File &name:")
+        with picker.korean_qt_dialog():
+            dialog = self.dialog(QFileDialog.FileMode.ExistingFile)
+            self.assertTrue(any("파일" in x.text() for x in dialog.findChildren(QLabel)))
+        self.assertEqual(QCoreApplication.translate("QFileDialog", "File &name:"), original)
+
+    def test_entry_point_modes_and_cancel(self):
+        with patch.object(picker, "_select", return_value=[]) as select:
+            self.assertEqual(picker.select_work_files(None), [])
+            self.assertEqual(select.call_args.args[2], QFileDialog.FileMode.ExistingFiles)
+            self.assertEqual(picker.select_folder(None, "작업 폴더 추가"), "")
+            self.assertEqual(select.call_args.args[2], QFileDialog.FileMode.Directory)
+            self.assertEqual(picker.select_folder(None, "고정 백업 폴더", str(self.root)), "")
+            self.assertEqual(select.call_args.kwargs["start"], str(self.root))
+            self.assertEqual(picker.select_aseprite(None), "")
+            self.assertEqual(select.call_args.args[2], QFileDialog.FileMode.ExistingFile)
+
+    def test_application_picker_keeps_directory_filter_and_start_file(self):
+        directory = self.dialog(QFileDialog.FileMode.Directory)
+        self.assertTrue(directory.testOption(QFileDialog.Option.ShowDirsOnly))
+        self.assertEqual(Path(directory.directory().absolutePath()), self.folder)
+        exe = self.folder / "aseprite.exe"
+        dialog = self.dialog(QFileDialog.FileMode.ExistingFile, start=exe, name_filter="실행 파일 (*.exe)")
+        self.assertEqual(dialog.nameFilters(), ["실행 파일 (*.exe)"])
+        self.assertEqual([Path(path) for path in dialog.selectedFiles()], [exe])

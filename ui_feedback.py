@@ -2,8 +2,9 @@
 import os
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (QWidget, QDialog, QVBoxLayout, QHBoxLayout, QLabel,
-    QLineEdit, QFileDialog, QTextBrowser, QToolButton, QScrollArea, QRadioButton, QButtonGroup, QStackedWidget)
+    QLineEdit, QTextBrowser, QToolButton, QScrollArea, QRadioButton, QButtonGroup, QStackedWidget)
 from ui_theme import button, fit_window
+from ui_file_dialogs import select_folder
 import backup_policy
 
 
@@ -52,7 +53,7 @@ class BackupOptions(QWidget):
         layout.addWidget(wrapped('고정 폴더 경로만 저장합니다. 이번 작업의 백업 방식은 검수 후 저장할 때 선택합니다.', 'muted'))
 
     def choose(self):
-        value = QFileDialog.getExistingDirectory(self, '고정 백업 폴더', self.folder.text())
+        value = select_folder(self, '고정 백업 폴더', self.folder.text())
         if value:
             self.folder.setText(value)
 
