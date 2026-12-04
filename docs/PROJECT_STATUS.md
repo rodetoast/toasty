@@ -15,7 +15,8 @@
 **v0.5.0 배포 후보 RC4** · `0.5.0-rc4-e2a5608` · 빌드 커밋 `e2a5608b9aa315d1899d8292294381e21acbf92a`.
 [RC3 독립 검증](https://github.com/rodetoast/southpaw-development-hub/issues/4#issuecomment-7403095023)에서 기동·EXE 속성·취소·선택·검수는 통과했으나 두 레이블이 영어로 남았습니다.
 RC4는 Qt 재번역 이후에도 명시 레이블을 복구하도록 변경했습니다. 열린 모달에서 RC3 방식의 실패를 네 진입점에서 재현했고, RC4 관련 소스 14개·Windows Qt 150% 6개 및 패키지 검사가 통과했습니다.
-RC4 독립 EXE 재검증은 대기입니다. [RC4 인계](releases/V0.5.0_RC4_HANDOFF.ko.md) · [사용자용 업데이트 내역](release-notes/0.5.0.md) · [RC3 이력](releases/V0.5.0_RC3_HANDOFF.ko.md).
+RC4 독립 Windows 검증을 통과했고 이슈 #4를 종료했습니다. [독립 검증](https://github.com/rodetoast/southpaw-development-hub/issues/4#issuecomment-7403819988) · [RC4 인계](https://github.com/rodetoast/toasty/blob/f75f12ec10c7e686954d1559b75dedb0d0027faa/docs/releases/V0.5.0_RC4_HANDOFF.ko.md) · [표준 노트](https://github.com/rodetoast/toasty/blob/e2a5608b9aa315d1899d8292294381e21acbf92a/docs/release-notes/0.5.0.md).
+런처 0.2.3·0.2.4에서 0.4.0 → RC4 업데이트 및 사전·설정·로그 보존을 격리 Windows에서 확인했습니다. 0.2.4에서 원본 RC4 EXE의 주 창 실행과 정상 종료를 확인했습니다. [Rod18 최종 미서명 후보](https://github.com/rodetoast/creative-group-launcher/blob/codex/workspace-refinement-20261125/docs/UPDATE_DIALOG_0.2.4.ko.md#rod18-통합-후보-확정).
 운영 0.4.0·기존 후보를 보존했으며 운영 서명·카탈로그·정식 게시 없음.
 
 소스 저장소의 독립 Latest Release는 확인되지 않았습니다.
